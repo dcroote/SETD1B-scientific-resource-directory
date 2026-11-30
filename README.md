@@ -1,5 +1,7 @@
 # SETD1B Scientific Resource Directory
 
+**Open the directory at <https://setd1b-scientific-resource-directory.cloud-woa45.workers.dev/>.**
+
 A curated directory of SETD1B research from the
 [SETD1B Research Foundation](https://setd1bresearch.org): papers, models,
 datasets, reagents, references, tools, services and open needs, with where to
