@@ -913,7 +913,10 @@ mark {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  flex: 1;
+
+  /* Basis lets the picks drop to their own row on narrow screens
+     instead of being squeezed under "Clear comparison". */
+  flex: 1 1 240px;
   min-width: 0;
 }
 
@@ -921,7 +924,8 @@ mark {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 260px;
+  min-width: 0;
+  max-width: min(260px, 100%);
   background: color-mix(in srgb, var(--bg) 14%, transparent);
   border-radius: 4px;
   padding: 4px 6px 4px 9px;
@@ -929,6 +933,7 @@ mark {
 }
 
 .tray .pick span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
