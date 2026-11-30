@@ -1282,6 +1282,21 @@
     state.sub = null;
     render();
   });
+  /* On narrow screens the sidebar collapses behind the Filters button, which sits in the result bar below the tabs.
+     Left in the sidebar's place, the panel would open above the tabs and push the button off screen, so it moves to
+     just under the result bar, where it opens beneath the button that controls it. Same breakpoint as styles.css. */
+  {
+    const f = $("#facets"),
+      home = $("#dir"),
+      bar = $(".resultbar"),
+      mq = matchMedia("(max-width: 880px)");
+    const place = () => {
+      if (mq.matches) bar.after(f);
+      else home.prepend(f);
+    };
+    mq.addEventListener("change", place);
+    place();
+  }
   $("#facet-toggle").addEventListener("click", (e) => {
     const f = $("#facets");
     f.classList.toggle("open");

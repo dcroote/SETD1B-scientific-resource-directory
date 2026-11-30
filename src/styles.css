@@ -1552,7 +1552,7 @@ table.cmp {
   .facets {
     position: static;
     display: none;
-    margin-inline: 0;
+    margin: 0 0 12px;
     padding: 14px;
     background: var(--surface);
     border: 1px solid var(--line);
