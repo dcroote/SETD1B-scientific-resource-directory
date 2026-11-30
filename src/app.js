@@ -31,6 +31,7 @@
     fit();
   }
   const APPS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"];
+  const FACET_SETS = ["areas", "access", "ev", "sp", "rtype"]; // the sidebar's filters, as keys of state
   const SP_ORDER = [
     "Human",
     "Mouse",
@@ -638,6 +639,7 @@
     const rows = sorted(all.filter((r) => matches(r)));
     $("#count").textContent =
       `${rows.length} ${rows.length === 1 ? "resource" : "resources"}`;
+    $("#sh-done").textContent = "Show " + $("#count").textContent;
     document
       .querySelectorAll(".res thead th[data-sort]")
       .forEach((th) =>
@@ -680,6 +682,7 @@
           `<button type="button" class="achip" data-k="${c.k}" data-v="${c.v || ""}" aria-label="Remove filter ${esc(c.label)}">${esc(c.label)}<span aria-hidden="true">×</span></button>`,
       )
       .join("");
+    $("#sh-clear").hidden = !FACET_SETS.some((k) => state[k].size);
     $("#clear").hidden = !(
       state.q ||
       state.areas.size ||
@@ -1282,26 +1285,43 @@
     state.sub = null;
     render();
   });
-  /* On narrow screens the sidebar collapses behind the Filters button, which sits in the result bar below the tabs.
-     Left in the sidebar's place, the panel would open above the tabs and push the button off screen, so it moves to
-     just under the result bar, where it opens beneath the button that controls it. Same breakpoint as styles.css. */
+  /* On narrow screens the sidebar becomes a bottom sheet (a modal <dialog>) opened by the Filters button, with the
+     live result count on its Show button. The same #facets element moves between the sidebar and the sheet, so its
+     listeners and state stay put. Same breakpoint as styles.css. */
   {
     const f = $("#facets"),
       home = $("#dir"),
-      bar = $(".resultbar"),
+      sheet = $("#sheet"),
       mq = matchMedia("(max-width: 880px)");
     const place = () => {
-      if (mq.matches) bar.after(f);
-      else home.prepend(f);
+      if (mq.matches) $("#sh-body").append(f);
+      else {
+        if (sheet.open) sheet.close();
+        home.prepend(f);
+      }
     };
     mq.addEventListener("change", place);
     place();
+    $("#facet-toggle").addEventListener("click", () => {
+      $("#sh-body").scrollTop = 0;
+      sheet.showModal();
+      document.documentElement.classList.add("modal-open");
+    });
+    sheet.addEventListener("close", () =>
+      document.documentElement.classList.remove("modal-open"),
+    );
+    $("#sh-close").addEventListener("click", () => sheet.close());
+    $("#sh-done").addEventListener("click", () => sheet.close());
+    // A click on the dialog box itself, not its contents, is a click on the backdrop.
+    sheet.addEventListener("click", (e) => {
+      if (e.target === sheet) sheet.close();
+    });
+    $("#sh-clear").addEventListener("click", () => {
+      FACET_SETS.forEach((k) => state[k].clear());
+      render();
+      $("#sh-done").focus();
+    });
   }
-  $("#facet-toggle").addEventListener("click", (e) => {
-    const f = $("#facets");
-    f.classList.toggle("open");
-    e.currentTarget.setAttribute("aria-expanded", f.classList.contains("open"));
-  });
   document.querySelector(".res thead").addEventListener("click", (e) => {
     const th = e.target.closest("th[data-sort]");
     if (!th) return;

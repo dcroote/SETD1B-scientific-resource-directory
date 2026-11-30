@@ -1011,6 +1011,96 @@ mark {
   padding-right: env(safe-area-inset-right, 0);
 }
 
+/* Filters bottom sheet (narrow screens only; the Filters button that opens it is hidden on wide ones). */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 85vh;
+  max-height: 85dvh;
+  margin: 0;
+  padding: 0 0 env(safe-area-inset-bottom, 0);
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sheet-up 0.22s ease-out;
+}
+
+.sheet::backdrop {
+  background: var(--scrim, rgb(26 23 20 / 40%));
+  animation: fade-in 0.22s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sheet .s-head,
+.sheet .s-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+}
+
+.sheet .s-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet .s-head .spacer {
+  flex: 1;
+}
+
+.sheet h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.sheet .s-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 20px 24px;
+}
+
+.sheet .s-foot {
+  border-top: 1px solid var(--line);
+}
+
+.sheet .go {
+  margin-left: auto;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 15px;
+  padding: 11px 18px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sheet .go:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .drawer.wide {
   width: min(1100px, 100%);
 }
@@ -1549,20 +1639,13 @@ table.cmp {
     gap: 10px;
   }
 
+  /* Here the facets live inside the bottom sheet, which does the scrolling. */
   .facets {
     position: static;
-    display: none;
-    margin: 0 0 12px;
-    padding: 14px;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--r);
+    margin: 0;
+    padding: 0;
     max-height: none;
     overflow: visible;
-  }
-
-  .facets.open {
-    display: grid;
   }
 
   .facet-toggle {
