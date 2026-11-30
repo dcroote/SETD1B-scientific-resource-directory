@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "setd1b-scientific-resource-directory",
+  "compatibility_date": "2026-11-01",
+  "previews": {},
+  "assets": {
+    "directory": "./dist",
+  },
+}
