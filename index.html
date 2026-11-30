@@ -350,8 +350,8 @@
                 type="button"
                 class="facet-toggle"
                 id="facet-toggle"
-                aria-expanded="false"
-                aria-controls="facets"
+                aria-haspopup="dialog"
+                aria-controls="sheet"
               >
                 Filters
               </button>
@@ -452,6 +452,32 @@
       </div>
       <div class="body" id="d-body"></div>
     </div>
+    <dialog class="sheet" id="sheet" aria-labelledby="sh-title">
+      <div class="s-head">
+        <h2 id="sh-title">Filters</h2>
+        <span class="spacer"></span>
+        <button type="button" class="iconbtn" id="sh-close" aria-label="Close">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+      <div class="s-body" id="sh-body"></div>
+      <div class="s-foot">
+        <button type="button" class="clear" id="sh-clear" hidden>
+          Clear filters
+        </button>
+        <button type="button" class="go" id="sh-done">Show results</button>
+      </div>
+    </dialog>
     <div id="announce" class="sr" aria-live="polite"></div>
 
     <script src="./src/data.js"></script>
