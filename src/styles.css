@@ -329,7 +329,12 @@ noscript p {
   max-height: calc(100vh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-right: 4px;
+
+  /* The scroll box clips on every side, so it reaches past the column (8px left, 2px right) with matching padding:
+     the checkboxes' edges, their focus rings and the options' hover background (margin -6px) stay inside it,
+     nothing overflows sideways, and the content keeps its place and width. */
+  margin-inline: -8px -2px;
+  padding-inline: 8px 6px;
 }
 
 .facets fieldset {
@@ -1547,6 +1552,7 @@ table.cmp {
   .facets {
     position: static;
     display: none;
+    margin-inline: 0;
     padding: 14px;
     background: var(--surface);
     border: 1px solid var(--line);
