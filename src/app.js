@@ -488,50 +488,9 @@
       : "";
   }
 
-  /* ---------- heatmap ---------- */
-  /* One row of counts, one cell per resource tab (all but "All"). Each count is the number that tab shows,
-   so the map moves with the search box and the filters exactly as the tabs do. */
-  const MAPCOLS = TYPES.filter((t) => t.id !== "all");
+  /* Each tab's count is the number of rows it shows, so it moves with the search box and the filters. */
   const tabCount = (id) =>
     all.filter((r) => inTab(r, id) && matches(r, "type")).length;
-  const lvl = (n) => (n === 0 ? 0 : n < 5 ? 1 : n < 20 ? 2 : 3); // shading bands: 1–4, 5–19, 20 or more
-  let mapFocus = MAPCOLS[0].id; // the count that holds the row's single tab stop
-  const mapVertMQ = matchMedia("(max-width: 880px)"); // narrow screens: one row per tab instead of seven columns
-  function renderMap() {
-    const tabOn = state.type !== "all";
-    if (mapVertMQ.matches) return renderMapVert(tabOn);
-    let h = `<caption class="sr">Number of SETD1B resources in each tab of the table below. Select a count to open that tab.</caption><thead><tr><th scope="col"><span class="sr">Row</span></th>${MAPCOLS.map((c) => `<th scope="col"><button type="button" data-col="${c.id}" aria-pressed="${state.type === c.id}">${esc(c.name)}</button></th>`).join("")}</tr></thead><tbody><tr><th scope="row"><button type="button" data-all aria-pressed="${!tabOn}">Counts</button></th>`;
-    MAPCOLS.forEach((c) => {
-      const n = tabCount(c.id),
-        isGap = c.id === "gap";
-      const cls = isGap && n ? "gap has" : "l" + lvl(n);
-      const label = `${c.name}: ${n}${isGap ? (n === 1 ? " open need" : " open needs") : n === 1 ? " resource" : " resources"}`;
-      h += `<td><button type="button" class="cell ${cls}" data-c="${c.id}" tabindex="${mapFocus === c.id ? 0 : -1}" aria-pressed="${state.type === c.id}" aria-label="${esc(label)}">${n || "·"}</button></td>`;
-    });
-    const m = $("#map");
-    m.innerHTML = h + "</tr></tbody>";
-    m.classList.remove("vert");
-    m.classList.toggle("dim", tabOn);
-    $("#stats").innerHTML =
-      `<span><b>${tabCount("all")}</b>resources</span><span class="g"><b>${tabCount("gap")}</b>open needs</span>`;
-  }
-
-  function renderMapVert(tabOn) {
-    let h = `<caption class="sr">Number of SETD1B resources in each tab of the table below. Select a count to open that tab.</caption><tbody>`;
-    MAPCOLS.forEach((c) => {
-      const n = tabCount(c.id),
-        isGap = c.id === "gap",
-        cls = isGap && n ? "gap has" : "l" + lvl(n);
-      h += `<tr><th scope="row"><button type="button" data-col="${c.id}" aria-pressed="${state.type === c.id}">${esc(c.name)}</button></th><td><button type="button" class="cell ${cls}" data-c="${c.id}" tabindex="${mapFocus === c.id ? 0 : -1}" aria-pressed="${state.type === c.id}" aria-label="${esc(c.name + ": " + n)}">${n || "·"}</button></td></tr>`;
-    });
-    const m = $("#map");
-    m.innerHTML = h + "</tbody>";
-    m.classList.add("vert");
-    m.classList.toggle("dim", tabOn);
-    $("#stats").innerHTML =
-      `<span><b>${tabCount("all")}</b>resources</span><span class="g"><b>${tabCount("gap")}</b>open needs</span>`;
-  }
-  mapVertMQ.addEventListener("change", () => renderMap());
 
   /* ---------- facets, tabs, table ---------- */
   const RTYPES = [
@@ -744,7 +703,6 @@
     $("#tray-go").disabled = n < 2;
   }
   function render() {
-    renderMap();
     renderTabs();
     renderSubtabs();
     optList($("#f-areas"), AREAS, state.areas, "areas");
@@ -1230,40 +1188,6 @@
       setQuery(e.target.value);
       render();
     }, 120);
-  });
-  $("#map").addEventListener("click", (e) => {
-    const cell = e.target.closest(".cell"),
-      col = e.target.closest("[data-col]"),
-      allBtn = e.target.closest("[data-all]");
-    let key;
-    if (cell || col) {
-      const id = (cell || col).dataset[cell ? "c" : "col"];
-      if (cell) mapFocus = id;
-      setTab(state.type === id ? "all" : id);
-      key = cell ? `.cell[data-c="${id}"]` : `[data-col="${id}"]`;
-    } else if (allBtn) {
-      setTab("all");
-      key = "[data-all]";
-    } else return;
-    render();
-    const again = $("#map").querySelector(key);
-    if (again) again.focus();
-  });
-  $("#map").addEventListener("keydown", (e) => {
-    const b = e.target.closest(".cell");
-    if (!b) return;
-    const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[
-      e.key
-    ];
-    if (!mv) return;
-    e.preventDefault();
-    const ci = MAPCOLS.findIndex((c) => c.id === b.dataset.c),
-      nc = MAPCOLS[Math.min(MAPCOLS.length - 1, Math.max(0, ci + mv))].id;
-    const next = $("#map").querySelector(`.cell[data-c="${nc}"]`);
-    b.tabIndex = -1;
-    next.tabIndex = 0;
-    mapFocus = nc;
-    next.focus();
   });
   /* A sidebar filter shows on a tab only if every item on that tab has a value for it and there is more than one value
    to choose between; otherwise it would silently drop rows or offer one option. Worked out from the data, so it follows
