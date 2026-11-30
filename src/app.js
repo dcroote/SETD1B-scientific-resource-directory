@@ -586,7 +586,8 @@
   }
   function renderTabs() {
     $("#tabs").innerHTML = TYPES.map((t) => {
-      return `<button type="button" class="tab" role="tab" id="tab-${t.id}" aria-selected="${state.type === t.id}" aria-controls="panel" tabindex="${state.type === t.id ? 0 : -1}" data-type="${t.id}">${t.name}</button>`;
+      const gap = t.id === "gap" ? " gap" : "";
+      return `<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${state.type === t.id}" aria-controls="panel" tabindex="${state.type === t.id ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${tabCount(t.id)}</span></button>`;
     }).join("");
     $("#panel").setAttribute("aria-labelledby", "tab-" + state.type);
   }

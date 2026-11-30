@@ -622,32 +622,100 @@ table.map {
   color: var(--muted);
 }
 
+/* Resource-type tabs as a grid of count cards: label on top, the number that tab shows below.
+   Nine across in a wide results column, three by three when the column is narrow. */
 .tabs {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  container-type: inline-size;
+}
+
+.tablist {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  overflow: hidden;
 }
 
 .tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
   border: 0;
-  background: none;
-  padding: 9px 12px 10px;
-  border-bottom: 3px solid transparent;
+  background: var(--surface);
+  padding: 12px 12px 13px;
   cursor: pointer;
-  color: var(--muted);
+  text-align: left;
+  color: var(--heading);
+}
+
+.tab[data-type="all"] {
+  box-shadow: 1px 0 0 color-mix(in srgb, var(--muted) 55%, var(--line));
+}
+
+.tab .lbl {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
   font-size: 14px;
 }
 
+.tab .n {
+  font-family: var(--f-display);
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab.gap,
+.tab.gap .n {
+  color: var(--gap);
+}
+
 .tab:hover {
-  color: var(--ink);
+  background: color-mix(in srgb, var(--sunk) 60%, var(--surface));
 }
 
 .tab[aria-selected="true"] {
-  color: var(--heading);
-  border-bottom-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.tab[aria-selected="true"] .n {
+  color: var(--accent);
+}
+
+.tab.gap[aria-selected="true"] {
+  background: color-mix(in srgb, var(--gap-soft) 70%, var(--surface));
+  box-shadow: inset 0 -3px 0 var(--gap);
+}
+
+.tab.gap[aria-selected="true"] .n {
+  color: var(--gap);
+}
+
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
+@container (width < 860px) {
+  .tablist {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tab[data-type="all"] {
+    box-shadow: none;
+  }
+
+  .tab[data-type="all"][aria-selected="true"] {
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
 }
 
 .subtabs {
