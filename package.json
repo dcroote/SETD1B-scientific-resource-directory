@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -18,8 +18,8 @@
     "lint:html": "html-validate index.html",
     "lint:js": "eslint .",
     "serve": "node scripts/serve.mjs",
-    "test": "pnpm run build && node --test scripts/*.test.mjs",
-    "verify": "pnpm run format:check && pnpm run lint && pnpm run test"
+    "test": "node --test",
+    "verify": "pnpm run format:check && pnpm run lint && pnpm run test && pnpm run build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

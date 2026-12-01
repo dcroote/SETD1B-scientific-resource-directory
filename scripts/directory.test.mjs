@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInContext } from "node:vm";
 import { JSDOM } from "jsdom";
+import { buildPage, readPageSources } from "./build.mjs";
 
-const read = (path) =>
-  readFileSync(new URL("../" + path, import.meta.url), "utf8");
-const builtPage = read("dist/index.html");
+const sources = await readPageSources();
+const builtPage = buildPage(sources);
 
-function openPage(t, html) {
+function openDirectory(t, html = builtPage) {
   const errors = [];
   const dom = new JSDOM(html, {
     url: "https://directory.test/",
@@ -22,31 +21,22 @@ function openPage(t, html) {
     dom.window.close();
     assert.deepEqual(errors, [], "uncaught page errors");
   });
-  return dom;
-}
-
-function openDirectory(t) {
-  const dom = openPage(t, builtPage);
   return {
     document: dom.window.document,
     catalog: runInContext("INV", dom.getInternalVMContext()),
   };
 }
 
-function openWithEntry(t, collection, overrides) {
-  // jsdom leaves external scripts unloaded. Load the source catalog, add the
-  // fixture to both indexes, then start the UI with that catalog.
-  const dom = openPage(t, read("index.html"));
-  const context = dom.getInternalVMContext();
-  const catalog = runInContext(read("src/data.js") + "\nINV", context, {
-    filename: "src/data.js",
-  });
-  const entries = catalog[collection];
-  const entry = { ...entries[0], ...overrides };
-  entries.push(entry);
-  catalog.all.push(entry);
-  runInContext(read("src/app.js"), context, { filename: "src/app.js" });
-  return { document: dom.window.document, catalog };
+function openWithEntry(t, collection, entry) {
+  // Extend the raw data before the page's own catalog and UI scripts run.
+  const append = `DIRECTORY_DATA[${JSON.stringify(collection)}].push(${JSON.stringify(entry)});`;
+  return openDirectory(
+    t,
+    buildPage({
+      ...sources,
+      "src/data.js": `${sources["src/data.js"]}\n${append}`,
+    }),
+  );
 }
 
 function rowIds(document) {
@@ -66,11 +56,19 @@ test("the built page renders every catalog entry and announces the row count", (
 });
 
 test("an uncited model renders in the table and opens its detail drawer", (t) => {
-  const { document } = openWithEntry(t, "models", {
+  const { document, catalog } = openWithEntry(t, "models", {
     id: "m-test-uncited",
-    refs: [],
-    uses: [],
+    type: "model",
+    name: "Uncited model fixture",
+    what: "Model without a linked publication",
+    organism: "Mouse",
+    areas: ["tools"],
+    access: "open",
+    url: "https://directory.test/model",
   });
+  const model = catalog.models.find((r) => r.id === "m-test-uncited");
+  assert.ok(Array.isArray(model.refs), "the catalog supplies a refs array");
+  assert.equal(model.refs.length, 0);
   const button = document.querySelector('#rows [data-open="m-test-uncited"]');
   assert.ok(button, "the model without citations should have a result row");
   button.click();
@@ -88,14 +86,36 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
 });
 
 test("a newly curated dataset participates in the All and Datasets species filters", (t) => {
-  const id = "d-test-mouse";
-  const { document } = openWithEntry(t, "datasets", { id, species: ["Mouse"] });
-  assert.equal(document.querySelector("#fs-sp").hidden, false);
-  document.querySelector("#f-sp-Mouse").click();
-  assert.ok(rowIds(document).includes(id));
-  document.querySelector("#tab-dataset").click();
-  assert.equal(document.querySelector("#f-sp-Mouse").checked, true);
-  assert.ok(rowIds(document).includes(id));
+  const id = "d-test-species";
+  const species = "FixtureSpecies";
+  const optionId = "f-sp-" + species;
+  assert.equal(openDirectory(t).document.getElementById(optionId), null);
+  const { document } = openWithEntry(t, "datasets", {
+    id,
+    type: "dataset",
+    name: "Dataset with a new species",
+    areas: ["tools"],
+    species: [species],
+    access: "open",
+  });
+  const option = () => document.getElementById(optionId);
+  assert.equal(document.getElementById("fs-sp").hidden, false);
+  assert.ok(option(), "All offers the new species");
+  option().click();
+  assert.deepEqual(rowIds(document), [id]);
+
+  document.getElementById("tab-dataset").click();
+  assert.equal(document.getElementById("fs-sp").hidden, false);
+  assert.equal(option()?.checked, true, "Datasets retains the selection");
+  assert.deepEqual(rowIds(document), [id]);
+  document.getElementById("clear").click();
+  assert.equal(
+    option()?.checked,
+    false,
+    "Datasets offers the unselected species",
+  );
+  option().click();
+  assert.deepEqual(rowIds(document), [id]);
 });
 
 test("each resource appears on the tab for its catalog type", (t) => {
@@ -104,6 +124,10 @@ test("each resource appears on the tab for its catalog type", (t) => {
     id: "r-test-reclassified",
     type: "reference",
     rclass: "tool",
+    name: "Reclassified tool fixture",
+    areas: ["tools"],
+    species: ["Human"],
+    access: "open",
   });
   const typesByTab = {
     paper: ["paper"],

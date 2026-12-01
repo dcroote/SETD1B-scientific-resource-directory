@@ -8,13 +8,11 @@ import vm from "node:vm";
 const root = new URL("..", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 
-// data.js is a classic browser script that declares `const INV`.
-const sandbox = {};
-vm.createContext(sandbox);
-vm.runInContext(`${read("src/data.js")}\n;globalThis.INV = INV;`, sandbox, {
-  filename: "src/data.js",
-});
-const INV = sandbox.INV;
+const context = vm.createContext();
+for (const file of ["src/data.js", "src/catalog.js"]) {
+  vm.runInContext(read(file), context, { filename: file });
+}
+const INV = vm.runInContext("INV", context);
 
 const TYPES = new Set([
   "paper",
@@ -159,6 +157,6 @@ test("asOf matches the JSON-LD dateModified", () => {
   assert.equal(
     new Date(m[1]).toISOString(),
     asOf.toISOString(),
-    "Update INV.asOf in src/data.js and dateModified in index.html together",
+    "Update asOf in src/data.js and dateModified in index.html together",
   );
 });

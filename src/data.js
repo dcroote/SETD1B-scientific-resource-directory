@@ -1,7 +1,7 @@
 /* SETD1B resource inventory — shared prototype dataset (as of 2026-10-30).
    Sources: PubMed search "SETD1B" (127 hits) + SET1B synonyms, MGI, IMPC, Thermo Fisher,
    Human Protein Atlas, Addgene, Cellosaurus, SFARI Gene, Simons Searchlight, setd1bresearch.org. */
-const INV = (() => {
+const DIRECTORY_DATA = (() => {
 const AREAS = [
   {id:'clinical', name:'Clinical features & genetics', short:'Clinical'},
   {id:'neuro', name:'Brain & neurons', short:'Brain'},
@@ -502,38 +502,12 @@ papers.push(Object.assign(
     fulltext:true}),
   {authors:['Smits DJ','Debuy C','Brooks AS','Schot R','Ferraro F','Rots D','Bouman A','Verhoeven VJM','Donker Kaat L','Kant SG','van Bever Y','Demirdas S','Zeidler S','van Dooren MF','Donze SH','Hoefsloot LH','van Slegtenhorst MA','Wilke M','Sleutels F','Drost M','Brüggenwirth HT','van Minkelen R','Goverde A','Hol JA','van de Laar IMBH','van Ierland Y','Kievit A','van der Schoot V','Stuurman KE','Mancini GMS','Wessels MW','van Ham TJ','Kleefstra T','Barakat TS']}));
 
-papers.forEach(p => p.col = (p.group === 'disorder' || p.group === 'cohort') ? 'reports' : 'studies');
-
-// Consolidated research areas (11 Nov 2026): eggs & sperm + embryo -> Development & reproduction; blood & stem cells + hypoxia/metabolism/cell stress -> Blood, cancer & cell stress
-const AREA_MERGE = {germline:'devrepro', embryo:'devrepro', blood:'bloodstress', stress:'bloodstress'};
-[papers, models, datasets, antibodies, reagents, references, services, partners, gaps].forEach(arr => arr.forEach(r => { if (r.areas) r.areas = [...new Set(r.areas.map(a => AREA_MERGE[a] || a))]; }));
-
 const GROUPS = {disorder:'SETD1B patients', cohort:'Multi-gene studies', biology:'Core biology'};
-const all = [...papers, ...models, ...datasets, ...antibodies, ...reagents, ...references, ...services, ...gaps];
-const SPECIES_ORDER = ['Human', 'Mouse', 'Rat', 'Monkey', 'Zebrafish', 'Xenopus', 'Drosophila', 'C. elegans', 'Yeast'];
-const speciesByName = new Map(SPECIES_ORDER.map(name => [name.toLowerCase(), name]));
-function deriveSpecies(resource) {
-  if (resource.type === 'paper' && resource.group !== 'biology') return ['Human'];
-  if (resource.type === 'model' && resource.organism) {
-    const firstWord = resource.organism.split(' ')[0].toLowerCase();
-    return [speciesByName.get(firstWord) || resource.organism];
-  }
-  if (resource.type === 'antibody') {
-    const words = (resource.react || '').toLowerCase().split(/[^a-z]+/);
-    return [...new Set(words.map(word => speciesByName.get(word)).filter(Boolean))];
-  }
-  return [];
-}
-for (const resource of all) {
-  resource.refs ??= [];
-  resource.species ??= deriveSpecies(resource);
-}
-const byPmid = Object.fromEntries(papers.map(p => [p.pmid, p]));
 // Reference-only stubs: cancer papers cited by reagents but deliberately kept out of the Papers tab
-[{pmid:32215184, au:'Dafflon C', year:2020, jr:'Oncotarget', url:pm(32215184), authors:['Dafflon C','Tiedt R']},
+const citationStubs = [{pmid:32215184, au:'Dafflon C', year:2020, jr:'Oncotarget', url:pm(32215184), authors:['Dafflon C','Tiedt R']},
  {pmid:32094334, au:'Lindner P', year:2020, jr:'Cell Death Dis', url:pm(32094334), authors:['Lindner P','Schneider-Stock R']},
- {pmid:ESHG_DOI, doi:ESHG_DOI, au:'Shi Y', year:2025, jr:'Eur J Hum Genet, ESHG 2025 abstract C11.02', url:doiUrl(ESHG_DOI), authors:['Shi Y','Deng R','Chopra V','Cornelissen I','International SETD1B study group','Lanko K','Barakat TS']}].forEach(x => { if (!byPmid[x.pmid]) byPmid[x.pmid] = x; });
-return {AREAS, COLS, GROUPS, SPECIES_ORDER, papers, models, datasets, antibodies, reagents, references, services, partners, gaps, all, byPmid,
+ {pmid:ESHG_DOI, doi:ESHG_DOI, au:'Shi Y', year:2025, jr:'Eur J Hum Genet, ESHG 2025 abstract C11.02', url:doiUrl(ESHG_DOI), authors:['Shi Y','Deng R','Chopra V','Cornelissen I','International SETD1B study group','Lanko K','Barakat TS']}];
+return {AREAS, COLS, GROUPS, papers, models, datasets, antibodies, reagents, references, services, partners, gaps, citationStubs,
   asOf:'2026-11-29T22:08Z',  // UTC time of the last change to entry data; keep JSON-LD dateModified in step
   uncurated:{cancer:32, other:50, totalPubmed:127}};
 })();

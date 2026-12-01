@@ -36,8 +36,11 @@ jobs:
       - name: Lint (JS, CSS, HTML)
         run: pnpm lint
 
-      - name: Build and test the directory
+      - name: Test the directory
         run: pnpm test
+
+      - name: Build the site
+        run: pnpm build
 
       - name: Check Cloudflare deployment configuration
         run: pnpm exec wrangler deploy --dry-run
