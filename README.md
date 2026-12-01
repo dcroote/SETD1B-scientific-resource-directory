@@ -23,12 +23,16 @@ file built in `dist/`.
 | `src/types.ts`                         | Types for curated entries, evidence and normalized resources           |
 | `src/data.ts`                          | The curated entries. One record per line keeps curation diffs readable |
 | `src/catalog.ts`                       | Normalizes raw entries and indexes publications by PMID and DOI        |
-| `src/app.ts`, `src/dom.ts`             | Search, filters, tabs, drawers and comparison                          |
+| `src/app.ts`, `src/dom.ts`             | Directory events, tabs, filters and selection                          |
+| `src/search.ts`, `src/presentation.ts` | Search indexing, highlighting and shared display labels                |
+| `src/evidence.ts`                      | Evidence scores and application-level findings used across views       |
+| `src/details.ts`, `src/comparison.ts`  | Resource detail and comparison views                                   |
 | `src/theme.ts`, `src/main.ts`          | Browser entry points for the initial theme and directory               |
 | `src/styles.css`                       | Styles, including light and dark themes                                |
 | `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview                |
 | `scripts/check-data.test.ts`           | Integrity checks on the data                                           |
 | `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries         |
+| `scripts/search.test.ts`               | Query matching and highlighted text                                    |
 
 ## Working on it
 
@@ -62,7 +66,8 @@ the browser entry points with esbuild, and inlines them and the stylesheet in
 Prettier skips `src/data.ts` to keep each curated record on one line. TypeScript,
 ESLint and the data checks still cover it.
 
-An entry with no cited papers can omit `refs`. Put curated species on the entry
+Each reagent declares its filter class in `rclass`. An entry with no cited papers
+can omit `refs`. Put curated species on the entry
 itself. The catalog derives species for clinical papers, models with an organism,
 and antibodies with listed reactivity. Each evidence-of-use record requires an
 explicit status of `verified`, `listed`, `partial`, `unchecked` or `abstract`.

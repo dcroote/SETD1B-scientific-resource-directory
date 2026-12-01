@@ -1,11 +1,10 @@
 import type {
   Area,
   CitationId,
-  CitationStub,
+  Publication,
   CuratedArea,
   DirectoryData,
   Normalized,
-  Paper,
   RawResource,
   Resource,
 } from "./types.ts";
@@ -73,6 +72,33 @@ function normalize(entry: RawResource): Normalized<RawResource> {
   };
 }
 
+function indexPublications(papers: Publication[], stubs: Publication[]) {
+  const byId = new Map<CitationId, Publication>();
+  const identifiers = (p: Publication) =>
+    [p.pmid, p.doi].filter((id) => id != null);
+  function register(ids: CitationId[], publication: Publication) {
+    for (const id of ids) {
+      const existing = byId.get(id);
+      if (existing && existing !== publication)
+        throw new Error("Conflicting publication identifier: " + id);
+      byId.set(id, publication);
+    }
+  }
+  for (const paper of papers) register(identifiers(paper), paper);
+  for (const stub of stubs) {
+    const ids = identifiers(stub);
+    const existing = ids
+      .map((id) => byId.get(id))
+      .find((publication) => publication !== undefined);
+    register(ids, existing ?? stub);
+  }
+  return (id: CitationId) => {
+    const paper = byId.get(id);
+    if (!paper) throw new Error(`Unknown publication ${id}`);
+    return paper;
+  };
+}
+
 export function createCatalog(data: DirectoryData) {
   const papers = data.papers.map(normalize);
   const models = data.models.map(normalize);
@@ -96,16 +122,36 @@ export function createCatalog(data: DirectoryData) {
     ...services,
     ...gaps,
   ];
-  const publications = new Map<CitationId, Paper | CitationStub>();
-  for (const stub of data.citationStubs) publications.set(stub.pmid, stub);
-  for (const paper of papers) {
-    if (paper.pmid !== null) publications.set(paper.pmid, paper);
-    if (paper.doi) publications.set(paper.doi, paper);
+  const citation = indexPublications(papers, data.citationStubs);
+  const areasById = new Map<string, (typeof data.AREAS)[number]>(
+    data.AREAS.map((a) => [a.id, a]),
+  );
+  function area(id: string) {
+    const label = areasById.get(id);
+    if (!label) throw new Error("Unknown research area: " + id);
+    return label;
   }
-  function citation(id: CitationId) {
-    const paper = publications.get(id);
-    if (!paper) throw new Error(`Unknown publication ${id}`);
-    return paper;
+  function relatedTo(resource: Resource) {
+    const cited = new Set(
+      resource.type === "paper"
+        ? [citation(resource.pmid ?? resource.doi)]
+        : resource.refs.map(citation),
+    );
+    const others = all.filter((entry) => entry.id !== resource.id);
+    const linked = others.filter(
+      (entry) =>
+        (entry.type === "paper" && cited.has(entry)) ||
+        entry.refs.some((id) => cited.has(citation(id))),
+    );
+    const same = others
+      .filter(
+        (entry) =>
+          entry.type !== "paper" &&
+          !linked.includes(entry) &&
+          entry.areas.some((area) => resource.areas.includes(area)),
+      )
+      .slice(0, 6);
+    return { linked, same };
   }
   return {
     AREAS: data.AREAS,
@@ -124,6 +170,8 @@ export function createCatalog(data: DirectoryData) {
     partners,
     gaps,
     citation,
+    relatedTo,
+    area,
   };
 }
 export type Catalog = ReturnType<typeof createCatalog>;

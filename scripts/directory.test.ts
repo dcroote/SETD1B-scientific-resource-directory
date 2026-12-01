@@ -328,3 +328,100 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
   assert.equal(query.value, String(paper.pmid));
   assert.deepEqual(rowIds(document), expected);
 });
+test("resources citing the same publication by PMID and DOI link to each other", (t) => {
+  const { document } = openWithEntry(t, (data) => {
+    const paper = data.papers.find((p) => p.pmid !== null && p.doi);
+    const dataset = data.datasets[0];
+    assert.ok(dataset && paper?.pmid && paper.doi);
+    data.datasets.push(
+      { ...dataset, id: "d-test-pmid", refs: [paper.pmid] },
+      { ...dataset, id: "d-test-doi", refs: [paper.doi] },
+    );
+  });
+  for (const [from, to] of [
+    ["d-test-pmid", "d-test-doi"],
+    ["d-test-doi", "d-test-pmid"],
+  ]) {
+    element(document, `#rows [data-open="${from}"]`).click();
+    const section = [...document.querySelectorAll("#d-body .related")].find(
+      (el) =>
+        el.querySelector("h3")?.textContent === "Linked by the same paper",
+    );
+    assert.ok(
+      section?.querySelector(`[data-open="${to}"]`),
+      `${from} links to ${to}`,
+    );
+    element(document, "#d-close").click();
+  }
+});
+
+test("application evidence agrees across the table, details and a mixed comparison", (t) => {
+  const id = "a-review-fixture";
+  const { document, catalog } = openWithEntry(t, (data) => {
+    const antibody = data.antibodies[0];
+    assert.ok(antibody);
+    const use = {
+      au: "Test A",
+      year: 2026,
+      jr: "Test journal",
+      src: "Fixture",
+    };
+    data.antibodies.push({
+      ...antibody,
+      id,
+      apps: "IHC IP IF ELISA",
+      citedApps: "IHC IP",
+      uses: [
+        { ...use, status: "verified", app: "WB ChIP-seq" },
+        { ...use, status: "verified", app: "WB" },
+        { ...use, status: "listed", app: "WB IF" },
+        { ...use, status: "verified", app: "IP", flag: "Flagged citation" },
+      ],
+    });
+  });
+  const button = element(document, `#rows [data-open="${id}"]`);
+  const tableRow = button.closest("tr");
+  assert.ok(tableRow);
+  const badges = (root: ParentNode) =>
+    Array.from(root.querySelectorAll(".apps .app"), (b) => [
+      b.textContent,
+      b.classList.contains("ok"),
+    ]);
+  const expected = [
+    ["WB", true],
+    ["ChIP", true],
+    ["IF", false],
+  ];
+  assert.deepEqual(badges(tableRow), expected);
+  button.click();
+  assert.deepEqual(badges(element(document, "#drawer")), expected);
+  element(document, "#d-close").click();
+  const paper = catalog.papers[0];
+  assert.ok(paper);
+  element(document, `#rows [data-pick="${id}"]`).click();
+  element(document, `#rows [data-pick="${paper.id}"]`).click();
+  element(document, "#tray-go").click();
+  const rows = [...document.querySelectorAll(".cmp tbody tr")];
+  for (const [app, text, cls] of [
+    ["WB", "✓ Published (2)", "yes"],
+    ["ChIP", "✓ Published (1)", "yes"],
+    ["IF", "Reported", "mid"],
+    ["IHC", "Cited", "mid"],
+    ["IP", "Cited", "mid"],
+    ["ELISA", "Vendor-listed", "no"],
+  ]) {
+    const row = rows.find((r) => r.querySelector("th")?.textContent === app);
+    assert.ok(row);
+    assert.deepEqual(
+      [...row.querySelectorAll("td")].map((td) => [
+        td.textContent,
+        td.className,
+      ]),
+      [
+        [text, cls],
+        ["—", ""],
+      ],
+      app,
+    );
+  }
+});
