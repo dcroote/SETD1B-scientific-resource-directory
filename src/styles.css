@@ -479,49 +479,6 @@ noscript p {
   }
 }
 
-.subtabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 0 0;
-}
-
-.subtabs .lbl {
-  font-size: 13px;
-  color: var(--muted);
-  margin-right: 2px;
-}
-
-.subtabs button {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  border-radius: 99px;
-  padding: 4px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.subtabs button:hover {
-  border-color: var(--accent);
-}
-
-.subtabs button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.subtabs button .n {
-  font-family: var(--f-mono);
-  font-size: 11.5px;
-  margin-left: 5px;
-  font-weight: 400;
-  opacity: 0.75;
-}
-
 .resultbar {
   display: flex;
   flex-wrap: wrap;
@@ -1773,7 +1730,6 @@ details.more p {
 }
 
 @media (forced-colors: active) {
-  .subtabs button[aria-pressed="true"],
   .tab[aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;

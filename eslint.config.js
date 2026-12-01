@@ -5,8 +5,7 @@ export default [
   { ignores: ["dist/", "node_modules/", ".wrangler/"] },
   js.configs.recommended,
   {
-    // The page's two classic scripts share one global scope: data.js
-    // declares INV and app.js reads it.
+    // The data, catalog and UI are classic scripts sharing one global scope.
     files: ["src/**/*.js"],
     languageOptions: {
       ecmaVersion: 2022,
@@ -16,6 +15,13 @@ export default [
   },
   {
     files: ["src/data.js"],
+    rules: {
+      "no-unused-vars": ["error", { varsIgnorePattern: "^DIRECTORY_DATA$" }],
+    },
+  },
+  {
+    files: ["src/catalog.js"],
+    languageOptions: { globals: { DIRECTORY_DATA: "readonly" } },
     rules: {
       "no-unused-vars": ["error", { varsIgnorePattern: "^INV$" }],
     },

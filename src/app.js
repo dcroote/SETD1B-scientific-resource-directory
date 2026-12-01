@@ -1,5 +1,5 @@
 (() => {
-  const { AREAS, GROUPS, all, byPmid, uncurated, asOf } = INV;
+  const { AREAS, GROUPS, SPECIES_ORDER, all, byPmid, uncurated, asOf } = INV;
   const $ = (s) => document.querySelector(s);
   const esc = (s) =>
     String(s).replace(
@@ -31,36 +31,7 @@
     fit();
   }
   const APPS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"];
-  const FACET_SETS = ["areas", "access", "ev", "sp", "rtype"]; // the sidebar's filters, as keys of state
-  const SP_ORDER = [
-    "Human",
-    "Mouse",
-    "Rat",
-    "Monkey",
-    "Zebrafish",
-    "Xenopus",
-    "Drosophila",
-    "C. elegans",
-    "Yeast",
-  ];
 
-  const TYPES = [
-    { id: "all", name: "All" },
-    { id: "paper", name: "Papers" },
-    { id: "model", name: "Models" },
-    { id: "dataset", name: "Datasets" },
-    { id: "reagents", name: "Reagents", types: ["antibody", "reagent"] },
-    { id: "refs", name: "References", cats: ["reference"] },
-    { id: "tool", name: "Tools", cats: ["tool"] },
-    { id: "service", name: "Services", cats: ["service"] },
-    { id: "gap", name: "Open needs" },
-  ];
-  const inTab = (r, t) => {
-    if (t === "all") return true;
-    const def = TYPES.find((x) => x.id === t) || {};
-    if (def.cats) return def.cats.includes(subcatOf(r));
-    return r.type === t || (def.types || []).includes(r.type);
-  };
   const TYPE_LABEL = {
     paper: "Paper",
     model: "Model",
@@ -125,8 +96,8 @@
       : r.type === "antibody"
         ? `${esc(r.brand)} anti-${esc(r.target || "SETD1B")} <span class="mono">${esc(r.name)}</span>`
         : hl(titleOf(r));
-  const isTool = (r) =>
-    r.type === "antibody" || r.type === "reagent" || r.type === "model";
+  const isReagent = (r) => r.type === "antibody" || r.type === "reagent";
+  const isTool = (r) => isReagent(r) || r.type === "model";
   const EVLEVELS = [
     { id: "3", name: "Strong: verified knockout/knockdown or 2+ labs" },
     { id: "2", name: "Verified use in a paper" },
@@ -209,119 +180,12 @@
     if (!ver.length && !rep.length) return "";
     return `<span class="apps">${ver.map((a) => `<span class="app ok" title="Published use in a paper: ${a}">${a}</span>`).join("")}${rep.map((a) => `<span class="app" title="Reported, not verified: ${a}">${a}</span>`).join("")}</span>`;
   }
-  const SPECIES_BY_ID = {
-    "d-gse180326": ["Mouse"],
-    "d-gse319821": ["Human"],
-    "d-episig": ["Human"],
-    "d-weerts": ["Human"],
-    "d-zhang54": ["Human"],
-    "d-causes": ["Human"],
-    "d-decipher": ["Human"],
-    "rg-flag": ["Human"],
-    "rg-rnascope": ["Mouse"],
-    "rg-zf": ["Zebrafish"],
-    "rg-shsetd1b": ["Human"],
-    "rg-px458": ["Human"],
-    "rg-dtag": ["Human"],
-    "rg-qpcr-labonne": ["Human"],
-    "rg-qpcr-biorad-probe": ["Human"],
-    "rg-qpcr-biorad-sybr": ["Human"],
-    "d-prjna639501": ["Human"],
-    "rg-si-dharmacon": ["Human"],
-    "rg-si-lindner": ["Human"],
-    "rg-si-ortmann": ["Human"],
-    "rg-si-ss": ["Human"],
-    "rg-si-stealth": ["Human"],
-    "rg-crispra-origene": ["Human"],
-    "rg-lysate-accegen": ["Human"],
-    /* 29 Nov 2026: references, tools, services and open needs, tagged by what each entry is about. Clinical resources,
-     registries, the human gene's identifiers and protein atlas, the methylation test and classifier, and the four open
-     needs (all framed around patients, human cell models or human/patient-variant constructs) are Human. MGI and IMPC
-     are the mouse-gene resources. */
-    "r-genereviews": ["Human"],
-    "r-sfari": ["Human"],
-    "r-hpa": ["Human"],
-    "r-registry": ["Human"],
-    "r-omim": ["Human"],
-    "r-ids": ["Human"],
-    "r-genematcher": ["Human"],
-    "r-clingen-dosage": ["Human"],
-    "r-episign-test": ["Human"],
-    "r-episignalr": ["Human"],
-    "s-gibson": ["Human"],
-    "g-plasmid": ["Human"],
-    "g-searchlight": ["Human"],
-    "g-onelab": ["Human"],
-    "g-rawdata": ["Human"],
-    "r-mgi": ["Mouse"],
-    "r-impc": ["Mouse"],
-  };
-  const SP_NORM = (w) =>
-    ({
-      human: "Human",
-      mouse: "Mouse",
-      rat: "Rat",
-      monkey: "Monkey",
-      xenopus: "Xenopus",
-      zebrafish: "Zebrafish",
-    })[w.toLowerCase()];
-  /* Papers (29 Nov 2026): clinical papers study patients, so Human. Biology papers are tagged with the species of the
-   material studied, from each paper's methods or structure record; host mice for xenografts are not counted, nor are
-   cells used only to validate an antibody. A review is tagged with every organism it covers in its own right (a
-   section or sustained treatment of that organism's work), and its row says "covered" rather than "studied". */
-  const PAPER_SPECIES = {
-    41933071: ["Mouse"],
-    40033033: ["Mouse"],
-    41087863: ["Human"],
-    37030068: ["Human"],
-    37790395: ["Mouse", "Rat"],
-    34806773: ["Mouse"],
-    35137160: ["Mouse"],
-    35196069: ["Human"],
-    34155378: ["Human"],
-    32389824: ["Human", "Mouse", "Drosophila", "C. elegans", "Yeast"],
-    33006969: ["Human"],
-    29916805: ["Mouse"],
-    28619824: ["Mouse"],
-    27519569: ["Xenopus"],
-    24550110: ["Mouse"],
-    22927943: ["Human", "Mouse"],
-    17355966: ["Human"],
-    41941749: ["Human"],
-    40341256: ["Human", "Mouse"],
-    10231032: ["Human"],
-    22665483: ["Human"],
-    25561738: ["Human"],
-    29138278: ["Human"],
-    32637595: ["Mouse"],
-    32958894: ["Human", "Mouse", "Drosophila", "Yeast"],
-    39639179: ["Mouse"],
-    29937342: ["Human"],
-  };
-  function speciesOf(r) {
-    if (SPECIES_BY_ID[r.id]) return SPECIES_BY_ID[r.id];
-    if (r.type === "paper")
-      return r.group === "biology" ? PAPER_SPECIES[r.pmid] || [] : ["Human"];
-    if (r.type === "model")
-      return [SP_NORM(String(r.organism).split(" ")[0]) || r.organism];
-    if (r.type === "antibody")
-      return [
-        ...new Set(
-          String(r.react || "")
-            .split(/[^A-Za-z]+/)
-            .map(SP_NORM)
-            .filter(Boolean),
-        ),
-      ];
-    return [];
-  }
   all.forEach((r) => {
-    r.species = speciesOf(r);
     r._ev = computeEvidence(r);
   });
   const evidence = (r) => r._ev; // computed once; the data never changes after load
   const SPECIES = [...new Set(all.flatMap((r) => r.species))]
-    .sort((a, b) => SP_ORDER.indexOf(a) - SP_ORDER.indexOf(b))
+    .sort((a, b) => SPECIES_ORDER.indexOf(a) - SPECIES_ORDER.indexOf(b))
     .map((x) => ({ id: x, name: x }));
   const isReview = (r) => r.type === "paper" && r.kind === "Review";
   const spNote = (r) =>
@@ -349,9 +213,7 @@
         (r.variants || []).join(" "),
         (r.contacts || []).flat().join(" "),
         (r.authors || []).join(" "),
-        (r.refs || [])
-          .map((p) => (byPmid[p].authors || []).join(" "))
-          .join(" "),
+        r.refs.map((p) => (byPmid[p].authors || []).join(" ")).join(" "),
         r.jr,
         r.pmid,
         r.year,
@@ -370,16 +232,66 @@
         .toLowerCase()),
   );
 
+  const RTYPES = [
+    ["antibody", "Antibodies"],
+    ["rnai", "Knockdown (RNAi)"],
+    ["crispr", "CRISPR"],
+    ["expr", "Expression constructs"],
+    ["qpcr", "qPCR primers"],
+    ["insitu", "In situ probes"],
+    ["other", "Control lysates"],
+  ].map(([id, name]) => ({ id, name }));
+  const FACETS = {
+    areas: { options: AREAS, values: (r) => r.areas || [] },
+    access: { options: ACCESS, values: (r) => [accessOf(r)].filter(Boolean) },
+    sp: { options: SPECIES, values: (r) => r.species },
+    ev: {
+      options: EVLEVELS,
+      values: (r) => (r._ev ? [String(r._ev.score)] : []),
+    },
+    rtype: {
+      options: RTYPES,
+      values: (r) => (isReagent(r) ? [r.rclass || r.type] : []),
+    },
+  };
+  // A filter applies when every row has a value and at least one choice narrows the tab.
+  function facetApplies(rows, valuesOf) {
+    const valuesByRow = rows.map(valuesOf);
+    if (valuesByRow.some((values) => !values.length)) return false;
+    const choices = new Set(valuesByRow.flat());
+    return [...choices].some((choice) =>
+      valuesByRow.some((values) => !values.includes(choice)),
+    );
+  }
+  const TABS = [
+    { id: "all", name: "All", matches: () => true },
+    { id: "paper", name: "Papers" },
+    { id: "model", name: "Models" },
+    { id: "dataset", name: "Datasets" },
+    { id: "reagents", name: "Reagents", matches: isReagent },
+    {
+      id: "refs",
+      name: "References",
+      matches: (r) => r.type === "reference",
+    },
+    { id: "tool", name: "Tools" },
+    { id: "service", name: "Services" },
+    { id: "gap", name: "Open needs" },
+  ].map(({ id, name, matches = (r) => r.type === id }) => {
+    const rows = all.filter(matches);
+    const facets = Object.keys(FACETS).filter((key) =>
+      facetApplies(rows, FACETS[key].values),
+    );
+    return { id, name, rows, facets };
+  });
+
   const state = {
     q: "",
     terms: [],
-    type: "all",
-    areas: new Set(),
-    access: new Set(),
-    ev: new Set(),
-    sp: new Set(),
-    rtype: new Set(),
-    sub: null,
+    tab: TABS[0],
+    filters: Object.fromEntries(
+      Object.keys(FACETS).map((key) => [key, new Set()]),
+    ),
     sort: { key: "year", dir: "desc" },
     pick: [],
   };
@@ -398,48 +310,20 @@
   };
 
   /* ---------- filtering ---------- */
-  function matches(r, skip) {
-    if (skip !== "type" && !inTab(r, state.type)) return false;
-    if (
-      skip !== "type" &&
-      skip !== "sub" &&
-      state.sub &&
-      subcatOf(r) !== state.sub
-    )
-      return false;
-    if (state.terms.length && !state.terms.every((x) => r._h.includes(x)))
-      return false;
-    if (
-      skip !== "areas" &&
-      state.areas.size &&
-      !(r.areas || []).some((a) => state.areas.has(a))
-    )
-      return false;
-    if (
-      skip !== "access" &&
-      state.access.size &&
-      !state.access.has(accessOf(r))
-    )
-      return false;
-    if (
-      skip !== "sp" &&
-      state.sp.size &&
-      !r.species.some((x) => state.sp.has(x))
-    )
-      return false;
-    if (
-      skip !== "rtype" &&
-      state.rtype.size &&
-      !FACETS.rtype(r).some((x) => state.rtype.has(x))
-    )
-      return false;
-    if (
-      skip !== "ev" &&
-      state.ev.size &&
-      !(r._ev && state.ev.has(String(r._ev.score)))
-    )
-      return false;
-    return true;
+  function filteredRows(tab, skip) {
+    const active = tab.facets.filter(
+      (key) => key !== skip && state.filters[key].size,
+    );
+    return tab.rows.filter(
+      (r) =>
+        state.terms.every((term) => r._h.includes(term)) &&
+        active.every((key) =>
+          FACETS[key].values(r).some((value) => state.filters[key].has(value)),
+        ),
+    );
+  }
+  function clearFacets() {
+    for (const selected of Object.values(state.filters)) selected.clear();
   }
   function hl(text) {
     const t = esc(text);
@@ -480,7 +364,7 @@
   }
   function refAuthorHit(r) {
     const t = qTerms();
-    if (!t.length || !(r.refs || []).length) return "";
+    if (!t.length || !r.refs.length) return "";
     const names = [
       ...new Set(r.refs.flatMap((p) => byPmid[p].authors || [])),
     ].filter((n) => t.some((x) => n.toLowerCase().includes(x)));
@@ -489,92 +373,25 @@
       : "";
   }
 
-  /* Each tab's count is the number of rows it shows, so it moves with the search box and the filters. */
-  const tabCount = (id) =>
-    all.filter((r) => inTab(r, id) && matches(r, "type")).length;
-
   /* ---------- facets, tabs, table ---------- */
-  const RTYPES = [
-    ["antibody", "Antibodies"],
-    ["rnai", "Knockdown (RNAi)"],
-    ["crispr", "CRISPR"],
-    ["expr", "Expression constructs"],
-    ["qpcr", "qPCR primers"],
-    ["insitu", "In situ probes"],
-    ["other", "Control lysates"],
-  ].map(([id, name]) => ({ id, name }));
-  const SUBLABEL = {
-    disorder: GROUPS.disorder,
-    cohort: GROUPS.cohort,
-    biology: GROUPS.biology,
-    antibody: "Antibodies",
-    expr: "Expression constructs",
-    rnai: "Knockdown (RNAi)",
-    crispr: "CRISPR",
-    qpcr: "qPCR primers",
-    insitu: "In situ probes",
-    reference: "References",
-    service: "Services",
-    tool: "Tools",
-  };
-  const subcatOf = (r) => (r.type === "paper" ? r.group : r.rclass || r.type); // papers split by paper type
-  function renderSubtabs() {
-    const el = $("#subtabs"),
-      t = TYPES.find((x) => x.id === state.type) || {};
-    if (!t.subs) {
-      el.hidden = true;
-      el.innerHTML = "";
-      return;
-    }
-    el.hidden = false;
-    const n = (k) =>
-      all.filter(
-        (r) =>
-          inTab(r, state.type) &&
-          (!k || subcatOf(r) === k) &&
-          matches(r, "sub"),
-      ).length;
-    el.innerHTML =
-      '<span class="lbl">Show:</span>' +
-      [[null, "All " + t.name.toLowerCase()]]
-        .concat(t.subs.map((k) => [k, SUBLABEL[k] || k]))
-        .map(
-          ([k, lab]) =>
-            `<button type="button" data-sub="${k || ""}" aria-pressed="${(state.sub || null) === k}">${lab}<span class="n">${n(k)}</span></button>`,
-        )
-        .join("");
-  }
   function renderTabs() {
-    $("#tabs").innerHTML = TYPES.map((t) => {
+    $("#tabs").innerHTML = TABS.map((t) => {
       const gap = t.id === "gap" ? " gap" : "";
-      return `<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${state.type === t.id}" aria-controls="panel" tabindex="${state.type === t.id ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${tabCount(t.id)}</span></button>`;
+      return `<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${state.tab === t}" aria-controls="panel" tabindex="${state.tab === t ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${filteredRows(t).length}</span></button>`;
     }).join("");
-    $("#panel").setAttribute("aria-labelledby", "tab-" + state.type);
+    $("#panel").setAttribute("aria-labelledby", "tab-" + state.tab.id);
   }
-  function optList(el, items, set, key) {
-    // Options nothing on this tab has are left out; options emptied only by the search or another filter stay, greyed.
-    const has = (r, id) =>
-      key === "areas"
-        ? (r.areas || []).includes(id)
-        : key === "sp"
-          ? r.species.includes(id)
-          : key === "ev"
-            ? !!(r._ev && String(r._ev.score) === id)
-            : key === "access"
-              ? accessOf(r) === id
-              : key === "rtype"
-                ? FACETS.rtype(r)[0] === id
-                : r.type === "paper" && r.group === id;
-    el.innerHTML = items
-      .filter(
-        (it) =>
-          set.has(it.id) ||
-          all.some((r) => inTab(r, state.type) && has(r, it.id)),
-      )
+  function renderOptions(key) {
+    const { options, values } = FACETS[key];
+    const selected = state.filters[key];
+    const available = new Set(state.tab.rows.flatMap(values));
+    const matching = filteredRows(state.tab, key);
+    $("#f-" + key).innerHTML = options
+      .filter((it) => selected.has(it.id) || available.has(it.id))
       .map((it) => {
-        const n = all.filter((r) => matches(r, key) && has(r, it.id)).length;
+        const n = matching.filter((r) => values(r).includes(it.id)).length;
         const id = `f-${key}-${it.id}`;
-        return `<label class="opt${n ? "" : " zero"}" for="${id}"><input type="checkbox" id="${id}" data-key="${key}" value="${it.id}" ${set.has(it.id) ? "checked" : ""}>${esc(it.name)}<span class="n">${n}</span></label>`;
+        return `<label class="opt${n ? "" : " zero"}" for="${id}"><input type="checkbox" id="${id}" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${esc(it.name)}<span class="n">${n}</span></label>`;
       })
       .join("");
   }
@@ -631,12 +448,12 @@
     });
   }
   function renderTable() {
-    const showSp = facetApplies("sp", state.type); // column shows where the Species filter does
-    const showEv = all.some((r) => inTab(r, state.type) && r._ev); // evidence key and column only where something has evidence
+    const showSp = state.tab.facets.includes("sp"); // column shows where the Species filter does
+    const showEv = state.tab.rows.some((r) => r._ev); // evidence key and column only where something has evidence
     $("table.res").classList.toggle("noev", !showEv);
     $(".evlegend").hidden = !showEv;
     $("table.res").classList.toggle("nosp", !showSp);
-    const rows = sorted(all.filter((r) => matches(r)));
+    const rows = sorted(filteredRows(state.tab));
     $("#count").textContent =
       `${rows.length} ${rows.length === 1 ? "resource" : "resources"}`;
     $("#sh-done").textContent = "Show " + $("#count").textContent;
@@ -673,7 +490,7 @@
   }
   function renderChips() {
     const chips = [];
-    [...state.areas].forEach((a) =>
+    [...state.filters.areas].forEach((a) =>
       chips.push({ label: areaName(a), k: "area", v: a }),
     );
     $("#achips").innerHTML = chips
@@ -682,15 +499,11 @@
           `<button type="button" class="achip" data-k="${c.k}" data-v="${c.v || ""}" aria-label="Remove filter ${esc(c.label)}">${esc(c.label)}<span aria-hidden="true">×</span></button>`,
       )
       .join("");
-    $("#sh-clear").hidden = !FACET_SETS.some((k) => state[k].size);
-    $("#clear").hidden = !(
-      state.q ||
-      state.areas.size ||
-      state.access.size ||
-      state.ev.size ||
-      state.sp.size ||
-      state.rtype.size
+    const hasFilters = Object.values(state.filters).some(
+      (selected) => selected.size,
     );
+    $("#sh-clear").hidden = !hasFilters;
+    $("#clear").hidden = !state.q && !hasFilters;
   }
   function renderTray() {
     const n = state.pick.length;
@@ -707,18 +520,12 @@
   }
   function render() {
     renderTabs();
-    renderSubtabs();
-    optList($("#f-areas"), AREAS, state.areas, "areas");
-    optList($("#f-access"), ACCESS, state.access, "access");
-    optList($("#f-ev"), EVLEVELS, state.ev, "ev");
-    optList($("#f-sp"), SPECIES, state.sp, "sp");
-    optList($("#f-rtype"), RTYPES, state.rtype, "rtype");
-    Object.keys(FACETS).forEach((k) => {
-      $("#fs-" + k).hidden = !facetApplies(k, state.type);
-    });
-    $("#nofilters").hidden = Object.keys(FACETS).some((k) =>
-      facetApplies(k, state.type),
-    ); // the column keeps its place; it just says so
+    for (const key of Object.keys(FACETS)) {
+      const visible = state.tab.facets.includes(key);
+      $("#fs-" + key).hidden = !visible;
+      if (visible) renderOptions(key);
+    }
+    $("#nofilters").hidden = state.tab.facets.length > 0;
     renderChips();
     renderTable();
     renderTray();
@@ -728,14 +535,14 @@
   /* ---------- detail + compare ---------- */
   function related(r) {
     const refs = new Set(
-      r.type === "paper" ? [r.pmid, r.doi].filter(Boolean) : r.refs || [],
+      r.type === "paper" ? [r.pmid, r.doi].filter(Boolean) : r.refs,
     );
     const linked = all.filter(
       (x) =>
         x !== r &&
         ((x.type === "paper" &&
           (refs.has(x.pmid) || (x.doi && refs.has(x.doi)))) ||
-          (x.refs || []).some((p) => refs.has(p))),
+          x.refs.some((p) => refs.has(p))),
     );
     const same = all.filter(
       (x) =>
@@ -1019,7 +826,7 @@
         [
           "Described in",
           (r) =>
-            (r.refs || []).length
+            r.refs.length
               ? r.refs
                   .map(
                     (p) =>
@@ -1192,66 +999,41 @@
       render();
     }, 120);
   });
-  /* A sidebar filter shows on a tab only if every item on that tab has a value for it and there is more than one value
-   to choose between; otherwise it would silently drop rows or offer one option. Worked out from the data, so it follows
-   the entries. A filter that stops applying is cleared, so nothing filters the table from out of sight. */
-  const FACETS = {
-    areas: (r) => r.areas || [],
-    access: (r) => (accessOf(r) ? [accessOf(r)] : []),
-    sp: (r) => r.species,
-    ev: (r) => (r._ev ? [String(r._ev.score)] : []),
-    rtype: (r) =>
-      r.type === "antibody" || r.type === "reagent" ? [subcatOf(r)] : [],
-  };
-  const facetApplies = (key, tab) => {
-    const rows = all.filter((r) => inTab(r, tab)),
-      v = FACETS[key];
-    return (
-      rows.length > 0 &&
-      rows.every((r) => v(r).length) &&
-      [...new Set(rows.flatMap(v))].some((x) =>
-        rows.some((r) => !v(r).includes(x)),
-      )
-    );
-  }; // every item has a value, and at least one option would narrow the list
-  function setTab(id) {
-    if (state.type === id) return;
-    state.type = id;
-    state.sub = null;
-    Object.keys(FACETS).forEach((k) => {
-      if (!facetApplies(k, id)) state[k].clear();
-    });
-    if (id === "reagents" || id === "model")
-      state.sort = { key: "evidence", dir: "desc" };
-    else if (state.sort.key === "evidence")
-      state.sort = { key: "year", dir: "desc" };
-  }
-  function selectTab(id) {
-    setTab(id);
+  function selectTab(tab) {
+    if (state.tab !== tab) {
+      state.tab = tab;
+      for (const key of Object.keys(FACETS)) {
+        if (!tab.facets.includes(key)) state.filters[key].clear();
+      }
+      if (tab.id === "reagents" || tab.id === "model")
+        state.sort = { key: "evidence", dir: "desc" };
+      else if (state.sort.key === "evidence")
+        state.sort = { key: "year", dir: "desc" };
+    }
     render();
-    $("#tab-" + id).focus();
+    $("#tab-" + tab.id).focus();
   }
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest(".tab");
-    if (b) selectTab(b.dataset.type);
+    if (b) selectTab(TABS.find((tab) => tab.id === b.dataset.type));
   });
   $("#tabs").addEventListener("keydown", (e) => {
-    const i = TYPES.findIndex((t) => t.id === state.type),
-      last = TYPES.length - 1;
+    const i = TABS.indexOf(state.tab),
+      last = TABS.length - 1;
     const to = {
-      ArrowRight: (i + 1) % TYPES.length,
-      ArrowLeft: (i + last) % TYPES.length,
+      ArrowRight: (i + 1) % TABS.length,
+      ArrowLeft: (i + last) % TABS.length,
       Home: 0,
       End: last,
     }[e.key];
     if (to === undefined) return;
     e.preventDefault();
-    selectTab(TYPES[to].id);
+    selectTab(TABS[to]);
   });
   $("#facets").addEventListener("change", (e) => {
     const i = e.target;
     if (!i.dataset.key) return;
-    const set = state[i.dataset.key];
+    const set = state.filters[i.dataset.key];
     i.checked ? set.add(i.value) : set.delete(i.value);
     const id = i.id;
     render();
@@ -1261,28 +1043,15 @@
   $("#achips").addEventListener("click", (e) => {
     const b = e.target.closest(".achip");
     if (!b) return;
-    if (b.dataset.k === "area") state.areas.delete(b.dataset.v);
+    if (b.dataset.k === "area") state.filters.areas.delete(b.dataset.v);
     render();
     const next = $("#achips .achip");
     (next || $("#count")).focus();
   });
-  $("#subtabs").addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-sub]");
-    if (!b) return;
-    const k = b.dataset.sub;
-    state.sub = k || null;
-    render();
-    $(`#subtabs button[data-sub="${k}"]`).focus();
-  });
   $("#clear").addEventListener("click", () => {
     setQuery("");
     $("#q").value = "";
-    state.areas.clear();
-    state.access.clear();
-    state.ev.clear();
-    state.sp.clear();
-    state.rtype.clear();
-    state.sub = null;
+    clearFacets();
     render();
   });
   /* On narrow screens the sidebar becomes a bottom sheet (a modal <dialog>) opened by the Filters button, with the
@@ -1317,7 +1086,7 @@
       if (e.target === sheet) sheet.close();
     });
     $("#sh-clear").addEventListener("click", () => {
-      FACET_SETS.forEach((k) => state[k].clear());
+      clearFacets();
       render();
       $("#sh-done").focus();
     });

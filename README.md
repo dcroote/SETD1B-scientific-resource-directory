@@ -17,24 +17,28 @@ file built in `dist/`.
 
 ## Layout
 
-| Path                          | What it is                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------- |
-| `index.html`                  | Page markup, metadata and JSON-LD; loads the files below                     |
-| `src/data.js`                 | The directory's entries (`INV`). One record per line, so diffs stay readable |
-| `src/app.js`                  | Search, filters, tabs, drawers and comparison                                |
-| `src/styles.css`              | Styles, including light and dark themes                                      |
-| `scripts/build.mjs`           | Inlines `src/` into `dist/index.html`                                        |
-| `scripts/check-data.test.mjs` | Integrity checks on the data                                                 |
+| Path                          | What it is                                                               |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| `index.html`                  | Page markup, metadata and JSON-LD; loads the files below                 |
+| `src/data.js`                 | The curated entries. One record per line keeps curation diffs readable   |
+| `src/catalog.js`              | Normalizes the entries and builds the catalog and citation index (`INV`) |
+| `src/app.js`                  | Search, filters, tabs, drawers and comparison                            |
+| `src/styles.css`              | Styles, including light and dark themes                                  |
+| `scripts/build.mjs`           | Inlines `src/` into `dist/index.html`                                    |
+| `scripts/check-data.test.mjs` | Integrity checks on the data                                             |
+| `scripts/directory.test.mjs`  | Tests for the built page, filters, tab navigation and resource details   |
 
 ## Working on it
 
-Requires Node 22+ and pnpm (the version is pinned in `package.json`; with
-Corepack, `corepack enable` picks it up).
+Use Node `^22.22.2 || ^24.15.0 || >=26.0.0`. pnpm checks this range during
+installation. With nvm, `nvm install` installs the latest Node 22 release.
+If you use Corepack, `corepack enable` activates the pnpm version pinned in
+`package.json`.
 
 ```sh
 pnpm install
 pnpm serve          # preview at http://localhost:5173
-pnpm verify         # format check, lint, data checks and build, as CI runs them
+pnpm verify         # format check, lint, tests and build
 ```
 
 Individual steps:
@@ -42,12 +46,20 @@ Individual steps:
 ```sh
 pnpm format         # Prettier, write
 pnpm lint           # ESLint (JS), Stylelint (CSS), html-validate (HTML)
-pnpm test           # data checks
+pnpm test           # run all tests, also available directly with node --test
+pnpm check:data     # data checks alone
 pnpm build          # dist/index.html, the self-contained page to publish
 ```
 
+The interaction tests build the page in memory from current source.
+Run `pnpm build` to write the publishable page to `dist/`.
+
 `src/data.js` is excluded from Prettier on purpose: Prettier would spread each
 record over many lines. ESLint and the data checks still cover it.
+
+An entry with no cited papers can omit `refs`. Put curated species on the entry
+itself. The catalog derives species for clinical papers, models with an organism,
+and antibodies with listed reactivity.
 
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same

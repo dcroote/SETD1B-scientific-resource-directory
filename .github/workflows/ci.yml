@@ -36,10 +36,10 @@ jobs:
       - name: Lint (JS, CSS, HTML)
         run: pnpm lint
 
-      - name: Data checks
+      - name: Test the directory
         run: pnpm test
 
-      - name: Build
+      - name: Build the site
         run: pnpm build
 
       - name: Check Cloudflare deployment configuration
