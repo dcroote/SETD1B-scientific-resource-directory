@@ -25,6 +25,7 @@ file built in `dist/`.
 | `src/styles.css`              | Styles, including light and dark themes                                      |
 | `scripts/build.mjs`           | Inlines `src/` into `dist/index.html`                                        |
 | `scripts/check-data.test.mjs` | Integrity checks on the data                                                 |
+| `scripts/directory.test.mjs`  | Tests for the built page, filters, tab navigation and resource details       |
 
 ## Working on it
 
@@ -34,7 +35,7 @@ Corepack, `corepack enable` picks it up).
 ```sh
 pnpm install
 pnpm serve          # preview at http://localhost:5173
-pnpm verify         # format check, lint, data checks and build, as CI runs them
+pnpm verify         # format check, lint, build and test, as CI runs them
 ```
 
 Individual steps:
@@ -42,12 +43,17 @@ Individual steps:
 ```sh
 pnpm format         # Prettier, write
 pnpm lint           # ESLint (JS), Stylelint (CSS), html-validate (HTML)
-pnpm test           # data checks
+pnpm test           # build the page, then run the data and interaction tests
+pnpm check:data     # data checks alone
 pnpm build          # dist/index.html, the self-contained page to publish
 ```
 
 `src/data.js` is excluded from Prettier on purpose: Prettier would spread each
 record over many lines. ESLint and the data checks still cover it.
+
+An entry with no cited papers can omit `refs`. Put curated species on the entry
+itself. The catalog derives species for clinical papers, models with an organism,
+and antibodies with listed reactivity.
 
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same

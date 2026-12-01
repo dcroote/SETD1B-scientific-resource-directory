@@ -78,11 +78,39 @@ test("every entry sits in a known At a glance column", () => {
   );
 });
 
-test("every cited PMID in refs resolves to a paper", () => {
+test("the catalog supplies a reference list even for entries without publications", () => {
+  problems(
+    "entries without a reference list",
+    INV.all.filter((r) => !Array.isArray(r.refs)).map((r) => r.id),
+  );
+});
+
+test("all records have species metadata for the directory-wide Species filter", () => {
+  problems(
+    "invalid species",
+    INV.all
+      .filter(
+        (r) =>
+          !Array.isArray(r.species) ||
+          !r.species.length ||
+          r.species.some((name) => typeof name !== "string" || !name.trim()),
+      )
+      .map((r) => `${r.id}: ${JSON.stringify(r.species)}`),
+  );
+});
+
+test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
+  const typeOf = (id) => INV.all.find((r) => r.id === id)?.type;
+  assert.equal(typeOf("r-registry"), "reference");
+  assert.equal(typeOf("d-episig"), "dataset");
+  assert.equal(typeOf("r-episig"), undefined);
+});
+
+test("every citation in refs resolves to a publication", () => {
   problems(
     "unresolved refs",
     INV.all.flatMap((r) =>
-      (r.refs || []).filter((p) => !INV.byPmid[p]).map((p) => `${r.id}: ${p}`),
+      r.refs.filter((p) => !INV.byPmid[p]).map((p) => `${r.id}: ${p}`),
     ),
   );
 });
