@@ -1,0 +1,98 @@
+import type { Access, Publication, Resource } from "./types.ts";
+import type { Evidence } from "./evidence.ts";
+
+export type DirectoryRow = Resource & {
+  evidence: Evidence | null;
+  searchText: string;
+};
+
+const escapes: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+export const esc = (s: string | number) =>
+  String(s).replace(/[&<>"']/g, (c) => escapes[c] ?? c);
+export const strip = (s: string | number) => String(s).replace(/<[^>]+>/g, "");
+export const TYPE_LABEL = {
+  paper: "Paper",
+  model: "Model",
+  dataset: "Dataset",
+  antibody: "Antibody",
+  reagent: "Reagent",
+  reference: "Reference",
+  tool: "Tool",
+  service: "Service",
+  gap: "Open need",
+};
+export const ACCESS = [
+  {
+    id: "repository",
+    name: "Order from a repository",
+    pill: "repo",
+    short: "Repository",
+    rank: 0,
+  },
+  {
+    id: "vendor",
+    name: "Buy from a vendor",
+    pill: "vendor",
+    short: "Vendor",
+    rank: 1,
+  },
+  { id: "open", name: "Open online", pill: "open", short: "Open", rank: 2 },
+  {
+    id: "clinician",
+    name: "Ordered by a clinician",
+    pill: "vendor",
+    short: "Via clinician",
+    rank: 3,
+  },
+  {
+    id: "authors",
+    name: "Ask the authors",
+    pill: "authors",
+    short: "Ask authors",
+    rank: 4,
+  },
+];
+export function accessFor(resource: Resource) {
+  const id: Access | undefined =
+    resource.type === "paper"
+      ? "open"
+      : resource.type === "gap"
+        ? undefined
+        : resource.access;
+  return ACCESS.find((option) => option.id === id);
+}
+export const titleOf = (r: Resource) =>
+  r.type === "paper"
+    ? r.title
+    : r.type === "antibody"
+      ? `${r.brand} anti-${r.target || "SETD1B"} ${r.name}`
+      : strip(r.name);
+export const displayTitle = (r: Resource) =>
+  r.type === "model" ? r.name : esc(titleOf(r));
+export const isReagent = (r: Resource) =>
+  r.type === "antibody" || r.type === "reagent";
+export const isReview = (r: Resource) =>
+  r.type === "paper" && r.kind === "Review";
+export function shortCitation({ au, year }: Publication) {
+  return esc(au.split(" ", 1)[0] ?? au) + " " + year;
+}
+
+export function evidenceChip(e: Evidence, withCites = true) {
+  const extra =
+    withCites && e.cites
+      ? `<span class="evn">${e.verifiedCount ? e.verifiedCount + "/" + e.cites + " verified" : e.cites + " citations"}</span>`
+      : "";
+  return `<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(e.label)}</span>${extra}</span>`;
+}
+export function applicationBadges(e: Evidence) {
+  const published = e.applications.filter((a) => a.level === "published");
+  const reported = e.applications.filter((a) => a.level === "reported");
+  if (!published.length && !reported.length) return "";
+  return `<span class="apps">${published.map(({ app }) => `<span class="app ok" title="Published use in a paper: ${app}">${app}</span>`).join("")}${reported.map(({ app }) => `<span class="app" title="Reported, not verified: ${app}">${app}</span>`).join("")}</span>`;
+}
