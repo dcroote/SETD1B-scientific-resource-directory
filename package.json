@@ -9,27 +9,33 @@
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "check:data": "node --test scripts/check-data.test.mjs",
+    "build": "pnpm run typecheck && node scripts/build.ts",
+    "check:data": "node --test scripts/check-data.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "pnpm run lint:js && pnpm run lint:css && pnpm run lint:html",
+    "lint": "pnpm run lint:ts && pnpm run lint:css && pnpm run lint:html",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:html": "html-validate index.html",
-    "lint:js": "eslint .",
-    "serve": "node scripts/serve.mjs",
+    "lint:ts": "eslint .",
+    "serve": "node scripts/serve.ts",
     "test": "node --test",
+    "typecheck": "tsc --project src && tsc --project .",
     "verify": "pnpm run format:check && pnpm run lint && pnpm run test && pnpm run build"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/jsdom": "30.0.0",
+    "@types/node": "22.20.5",
+    "esbuild": "0.28.2",
     "eslint": "10.15.0",
-    "globals": "17.14.0",
     "html-validate": "11.21.1",
+    "jiti": "2.7.0",
     "jsdom": "31.0.1",
     "prettier": "3.10.1",
     "stylelint": "18.0.0",
     "stylelint-config-standard": "41.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
     "wrangler": "4.162.0"
   }
 }

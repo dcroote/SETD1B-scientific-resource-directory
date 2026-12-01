@@ -1,8 +1,17 @@
 /* SETD1B resource inventory — shared prototype dataset (as of 2026-10-30).
    Sources: PubMed search "SETD1B" (127 hits) + SET1B synonyms, MGI, IMPC, Thermo Fisher,
    Human Protein Atlas, Addgene, Cellosaurus, SFARI Gene, Simons Searchlight, setd1bresearch.org. */
-const DIRECTORY_DATA = (() => {
-const AREAS = [
+import type { Antibody, CuratedArea, DirectoryData, Paper, PaperGroup, ReagentClass, Use } from "./types.ts";
+
+function required<T>(value: T | undefined, description: string): T {
+  if (value === undefined) throw new Error("Missing curation target: " + description);
+  return value;
+}
+function update<T extends object>(target: T, changes: Partial<NoInfer<T>>): T {
+  return Object.assign(target, changes);
+}
+export function createDirectoryData(): DirectoryData {
+const AREAS: DirectoryData['AREAS'] = [
   {id:'clinical', name:'Clinical features & genetics', short:'Clinical'},
   {id:'neuro', name:'Brain & neurons', short:'Brain'},
   {id:'devrepro', name:'Development & reproduction', short:'Development'},
@@ -10,11 +19,11 @@ const AREAS = [
   {id:'mechanism', name:'Complex & mechanism', short:'Mechanism'},
   {id:'tools', name:'Tools', short:'Tools'}
 ];
-const pm = id => 'https://pubmed.ncbi.nlm.nih.gov/' + id + '/';
-const P = (pmid, year, au, title, jr, group, areas, extra) =>
-  Object.assign({type:'paper', id:'p' + pmid, pmid, year, au, title, jr, group, areas, url: pm(pmid)}, extra || {});
+const pm = (id: number) => 'https://pubmed.ncbi.nlm.nih.gov/' + id + '/';
+const P = (pmid: number, year: number, au: string, title: string, jr: string, group: PaperGroup, areas: CuratedArea[], extra: Pick<Paper, 'kind'> & Partial<Omit<Paper, 'pmid'>>): Paper =>
+  ({type:'paper', id:'p' + pmid, pmid, year, au, title, jr, group, areas, authors:[], url:pm(pmid), ...extra});
 
-const papers = [
+const papers: DirectoryData['papers'] = [
   // Human disorder
   P(42827664,2026,'Nakagawa T','Syndromic diabetes and hypergonadotropic hypogonadism in a boy with a 12q24.31-32 chromosomal deletion involving HNF1A, DHX37, and SETD1B.','Clin Pediatr Endocrinol','disorder',['clinical'],{kind:'Case report · deletion'}),
   P(42811910,2026,'Shankar R','Persistence of electroclinical findings in an adult patient with SETD1B-related epilepsy.','Epileptic Disord','disorder',['clinical'],{kind:'Case report'}),
@@ -71,7 +80,7 @@ const papers = [
 ];
 
 const IMPC = 'https://www.mousephenotype.org/data/genes/MGI:2652820';
-const models = [
+const models: DirectoryData['models'] = [
   {type:'model', id:'m-impc', name:'<i>Setd1b</i><sup>tm1.2(IMPC)Wtsi</sup>', plain:'Setd1b tm1.2(IMPC)Wtsi', what:'Whole-body knockout mouse', organism:'Mouse', col:'mouse', access:'repository', where:'IMPC (Wellcome Sanger)', url:IMPC, areas:['tools','embryo'], note:'Phenotyped by IMPC: 4 of 15 tested body systems affected.'},
   {type:'model', id:'m-komp', name:'<i>Setd1b</i><sup>tm1(KOMP)Wtsi</sup>', plain:'Setd1b tm1(KOMP)Wtsi', what:'Knockout ES cells and targeting vector', organism:'Mouse', col:'mouse', access:'repository', where:'KOMP repository', url:IMPC, areas:['tools'], note:'For making new mouse lines.'},
   {type:'model', id:'m-flox', name:'Conditional (floxed) <i>Setd1b</i>', plain:'Conditional floxed Setd1b mouse', what:'Conditional mouse allele', organism:'Mouse', col:'mouse', access:'authors', where:'Ask the authors', year:2014, areas:['embryo','blood'], refs:[24550110,29916805]},
@@ -86,8 +95,8 @@ const models = [
 
 const TF = 'https://www.thermofisher.com/antibody/primary/target/setd1b';
 const HPA = 'https://www.proteinatlas.org/ENSG00000139718-SETD1B';
-const A = (cat, brand, apps, react, url) => ({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, apps, react, host:'Rabbit polyclonal', access:'vendor', where:brand, url, areas:['tools'], col:'reagents'});
-const antibodies = [
+const A = (cat: string, brand: string, apps: string, react: string, url: string): Antibody => ({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, apps, react, host:'Rabbit polyclonal', access:'vendor', where:brand, url, areas:['tools'], col:'reagents'});
+const antibodies: DirectoryData['antibodies'] = [
   A('55005-1-AP','Proteintech','WB, IHC, IF, IP, ChIP','Human, mouse',TF),
   A('A302-280A','Bethyl','WB, IP','Human',TF),
   A('A302-281A','Bethyl','WB, IP','Human',TF),
@@ -101,7 +110,7 @@ const antibodies = [
 ];
 
 // Species on references, tools, services and open needs describe the subject of each entry.
-const references = [
+const references: DirectoryData['references'] = [
   {type:'reference', id:'r-genereviews', species:['Human'], name:'GeneReviews: SETD1B-Related Neurodevelopmental Disorder', what:'Clinical summary of 38 reported individuals; revised February 2025', access:'open', where:'NCBI Bookshelf', url:pm(36173874), areas:['clinical'], col:'data', refs:[36173874]},
   {type:'reference', id:'r-sfari', species:['Human'], name:'SFARI Gene: SETD1B', what:'Score 2S, 29 reports, 69 rare variants', access:'open', where:'SFARI Gene', url:'https://gene.sfari.org/database/human-gene/SETD1B', areas:['clinical'], col:'data'},
   {type:'reference', id:'r-hpa', species:['Human'], name:'Human Protein Atlas: SETD1B', what:'Expression in all tissues and brain regions; nucleoplasm', access:'open', where:'Human Protein Atlas', url:HPA, areas:['tools','neuro'], col:'data'},
@@ -116,14 +125,14 @@ const references = [
   {type:'tool', rclass:'tool', id:'r-episignalr', species:['Human'], name:'EpiSignaLR — methylation classifier (incl. SETD1B)', what:'Open-source command-line pipeline that classifies methylation data (Oxford Nanopore, PacBio, or Illumina 5-base) for Mendelian conditions. Ships an LRS-derived ElasticNet+SVM classifier for SETD1B-related disorder (one of three, with Kleefstra and Kabuki) plus array-derived classifiers for 34 conditions (adapted from NSBEpi).', access:'open', where:'GitHub (Miller laboratory)', url:'https://github.com/millerlaboratory/EpiSignaLR', areas:['clinical','tools'], col:'data', refs:[31685013], note:'Software tool, research use only (not for diagnostics). Python ≥3.13 + Conda/Mamba on Linux/Unix; no license stated on the repo as of Nov 2026. Builds on the SETD1B episignature (Krzyzewska 2019).'}
 ];
 
-const partners = [
+const partners: DirectoryData['partners'] = [
   {type:'org', id:'o-odc', name:'Orphan Disease Center · Jumpstart program', what:'Partner listed on the Foundation site', url:'https://setd1bresearch.org', areas:[]},
   {type:'org', id:'o-ren', name:'Rare Epilepsy Network', what:'Partner listed on the Foundation site', url:'https://setd1bresearch.org', areas:[]},
   {type:'org', id:'o-agenda', name:'AGENDA', what:'Partner listed on the Foundation site', url:'https://setd1bresearch.org', areas:[]},
   {type:'org', id:'o-rv', name:'Rare Village', what:'Fiscal sponsor', url:'https://setd1bresearch.org', areas:[]}
 ];
 
-const COLS = [
+const COLS: DirectoryData['COLS'] = [
   {id:'reports', name:'Clinical reports'},
   {id:'studies', name:'Lab studies'},
   {id:'mouse', name:'Mouse models'},
@@ -133,13 +142,12 @@ const COLS = [
   {id:'reagents', name:'Reagents'},
   {id:'data', name:'Data & references'}
 ];
-const AUTHORS = {"42827664": ["Nakagawa T", "Shima H", "Kawashima S", "Suzuki D", "Togashi N", "Kikuchi A", "Kanno J"], "42811910": ["Shankar R", "Bukhari A", "Sheikh IS"], "41714828": ["Tsang E", "Gloss BS", "Hayes JP", "Holland AJA", "Menezes MP", "Branson JA", "Mohammad SS", "Yan JJ", "Patel S", "Han VX", "Dale RC"], "40763969": ["Zhang X", "Jin M", "Wang M", "Ma N", "Gao J", "Li J", "Ma Y"], "40462431": ["Li Y", "Pan Z", "Zheng Z", "Zhu SY", "Gong Q", "Yin F", "Peng J", "Chen C"], "39765123": ["Zhang G", "Niu Y", "Xu Z", "Qin J", "Yang Z"], "39169470": ["Ünsel-Bolat G", "Bolat H"], "38313655": ["Ding L", "Wei LW", "Li TS", "Chen J"], "38108116": ["Ng VHL", "Hart F", "Kothur K", "Buckley M", "Harb C", "Gill D"], "38048716": ["Tiwari R", "Viswanathan LG", "Chowdary RM", "Kenchaiah R", "Asranna A", "Sinha S"], "36173874": ["Roston A", "Gibson W"], "35385430": ["Weng R", "Nenning KH", "Schwarz M", "Riedhammer KM", "Brunet T", "Wagner M", "Kasprian G", "Lehrner J", "Zimprich F", "Bonelli SB", "Krenn M"], "34345025": ["Weerts MJA", "Lanko K", "Guzmán-Vega FJ", "Jackson A", "Ramakrishnan R", "Cardona-Londoño KJ", "Peña-Guerra KA", "van Bever Y", "van Paassen BW", "Kievit A", "van Slegtenhorst M", "Allen NM", "Kehoe CM", "Robinson HK", "Pang L", "Banu SH", "Zaman M", "Efthymiou S", "Houlden H", "Järvelä I", "Lauronen L", "Määttä T", "Schrauwen I", "Leal SM", "Ruivenkamp CAL", "Barge-Schaapveld DQCM", "Peeters-Scholte CMPCD", "Galehdari H", "Mazaheri N", "Sisodiya SM", "Harrison V", "Sun A", "Thies J", "Pedroza LA", "Lara-Taranchenko Y", "Chinn IK", "Lupski JR", "Garza-Flores A", "McGlothlin J", "Yang L", "Huang S", "Wang X", "Jewett T", "Rosso G", "Lin X", "Mohammed S", "Merritt JL 2nd", "Mirzaa GM", "Timms AE", "Scheck J", "Elting MW", "Polstra AM", "Schenck L", "Ruzhnikov MRZ", "Vetro A", "Montomoli M", "Guerrini R", "Koboldt DC", "Mosher TM", "Pastore MT", "McBride KL", "Peng J", "Pan Z", "Willemsen M", "Koning S", "Turnpenny PD", "de Vries BBA", "Gilissen C", "Pfundt R", "Lees M", "Braddock SR", "Klemp KC", "Vansenne F", "van Gijn ME", "Quindipan C", "Deardorff MA", "Hamm JA", "Putnam AM", "Baud R", "Walsh L", "Lynch SA", "Baptista J", "Person RE", "Monaghan KG", "Crunk A", "Keller-Ramey J", "Reich A", "Elloumi HZ", "Alders M", "Kerkhof J", "McConkey H", "Haghshenas S", "Maroofian R", "Sadikovic B", "Banka S", "Arold ST", "Barakat TS"], "32546566": ["Roston A", "Evans D", "Gill H", "McKinnon M", "Isidor B", "Cogné B", "Mwenifumbo J", "van Karnebeek C", "An J", "Jones SJM", "Farrer M", "Demos M", "Connolly M", "Gibson WT"], "31685013": ["Krzyzewska IM", "Maas SM", "Henneman P", "Lip KVD", "Venema A", "Baranano K", "Chassevent A", "Aref-Eshghi E", "van Essen AJ", "Fukuda T", "Ikeda H", "Jacquemont M", "Kim HG", "Labalme A", "Lewis SME", "Lesca G", "Madrigal I", "Mahida S", "Matsumoto N", "Rabionet R", "Rajcan-Separovic E", "Qiao Y", "Sadikovic B", "Saitsu H", "Sweetser DA", "Alders M", "Mannens MMAM"], "31440728": ["Hiraide T", "Hattori A", "Ieda D", "Hori I", "Saitoh S", "Nakashima M", "Saitsu H"], "31110234": ["Den K", "Kato M", "Yamaguchi T", "Miyatake S", "Takata A", "Mizuguchi T", "Miyake N", "Mitsuhashi S", "Matsumoto N"], "29322246": ["Hiraide T", "Nakashima M", "Yamoto K", "Fukuda T", "Kato M", "Ikeda H", "Sugie Y", "Aoto K", "Kaname T", "Nakabayashi K", "Ogata T", "Matsumoto N", "Saitsu H"], "27106595": ["Labonne JD", "Lee KH", "Iwase S", "Kong IK", "Diamond MP", "Layman LC", "Kim CH", "Kim HG"], "25428890": ["Palumbo O", "Palumbo P", "Delvecchio M", "Palladino T", "Stallone R", "Crisetti M", "Zelante L", "Carella M"], "41386636": ["Sahu P", "Kashyap S", "Kumar A", "Munshi A"], "39695270": ["Magee K", "McGonigle W", "Pressman R", "Thorson W", "Barbouth D", "Borja NA"], "39632905": ["Gogate A", "Kaur K", "Khalil R", "Bashtawi M", "Morris MA", "Goodspeed K", "Evans P", "Chahrour MH"], "39096015": ["Viswanathan S", "Oliver KL", "Regan BM", "Schneider AL", "Myers CT", "Mehaffey MG", "LaCroix AJ", "Antony J", "Webster R", "Cardamone M", "Subramanian GM", "Chiu ATG", "Roza E", "Teleanu RI", "Malone S", "Leventer RJ", "Gill D", "Berkovic SF", "Hildebrand MS", "Goad BS", "Howell KB", "Symonds JD", "Brunklaus A", "Sadleir LG", "Zuberi SM", "Mefford HC", "Scheffer IE"], "38125836": ["Witzel MGW", "Gebhard C", "Wenzel S", "Kleier S", "Eichhorn B", "Lorenz P", "von der Heyden L", "Kuhn M", "Luedeke M", "Döcker M", "Jüngling J", "Schulte B", "Hörtnagel K", "Glaubitz R", "Knippenberger S", "Teubert A", "Abicht A", "Neuhann TM"], "38114583": ["Pande S", "Majethia P", "Nair K", "Rao LP", "Mascarenhas S", "Kaur N", "do Rosario MC", "Neethukrishna K", "Chaurasia A", "Hunakunti B", "Jadhav N", "Xavier S", "Kumar J", "Bhat V", "Bhavani GS", "Narayanan DL", "Yatheesha BL", "Patil SJ", "Nampoothiri S", "Kamath N", "Aroor S", "Bhat Y R", "Lewis LE", "Sharma S", "Bajaj S", "Sankhyan N", "Siddiqui S", "Nayak SS", "Bielas S", "Girisha KM", "Shukla A"], "36919607": ["Yüksel Ülker A", "Uludağ Alkaya D", "Çağlayan AO", "Usluer E", "Aykut A", "Aslanger A", "Vural M", "Tüysüz B"], "35183220": ["Álvarez-Mora MI", "Sánchez A", "Rodríguez-Revenga L", "Corominas J", "Rabionet R", "Puig S", "Madrigal I"], "41933071": ["Ren X", "Jiang J", "Hu X", "Zhang M", "Li J", "Lu J", "Xia W", "Ding C", "Meng Q", "Huang B"], "40033033": ["Lin Z", "Rong B", "Lyu R", "Zheng Y", "Chen Y", "Yan J", "Wu M", "Gao X", "Tang F", "Lan F", "Tong MH"], "41087863": ["Wit N", "Bertlin J", "Hynes-Allen A", "van den Ameele J", "Nathan J"], "37030068": ["Bao S", "Xu C"], "37790395": ["Tsukahara T", "Kethireddy S", "Bonefas K", "Chen A", "Sutton BL", "Dou Y", "Iwase S", "Sutton MA"], "34806773": ["Michurina A", "Sakib MS", "Kerimoglu C", "Krüger DM", "Kaurani L", "Islam MR", "Joshi PD", "Schröder S", "Centeno TP", "Zhou J", "Pradhan R", "Cha J", "Xu X", "Eichele G", "Zeisberg EM", "Kranz A", "Stewart AF", "Fischer A"], "35137160": ["Hanna CW", "Huang J", "Belton C", "Reinhardt S", "Dahl A", "Andrews S", "Stewart AF", "Kranz A", "Kelsey G"], "35196069": ["Nacarelli T", "Azar A", "Potnis M", "Johannes G", "Mell J", "Johnson FB", "Brown-Borg H", "Noguchi E", "Sell C"], "34155378": ["Ortmann BM", "Burrows N", "Lobb IT", "Arnaiz E", "Wit N", "Bailey PSJ", "Jordon LH", "Lombardi O", "Peñalver A", "McCaffrey J", "Seear R", "Mole DR", "Ratcliffe PJ", "Maxwell PH", "Nathan JA"], "32389824": ["Kranz A", "Anastassiadis K"], "33006969": ["Förster B", "Demangel C", "Thye T"], "17355966": ["Lee JH", "Tate CM", "You JS", "Skalnik DG"], "22927943": ["Lee JH", "Skalnik DG"], "24550110": ["Bledau AS", "Schmidt K", "Neumann K", "Hill U", "Ciotta G", "Gupta A", "Torres DC", "Fu J", "Kranz A", "Stewart AF", "Anastassiadis K"], "27519569": ["Lin H", "Min Z", "Tao Q"], "28619824": ["Brici D", "Zhang Q", "Reinhardt S", "Dahl A", "Hartmann H", "Schmidt K", "Goveas N", "Huang J", "Gahurova L", "Kelsey G", "Anastassiadis K", "Stewart AF", "Kranz A"], "29916805": ["Schmidt K", "Zhang Q", "Tasdogan A", "Petzold A", "Dahl A", "Arneth BM", "Slany R", "Fehling HJ", "Kranz A", "Stewart AF", "Anastassiadis K"], "39235528": ["Portelinha A", "Wang S", "Parsa S", "Jiang M", "Gorelick AN", "Mohanty S", "Sharma S", "de Stanchina E", "Berishaj M", "Zhao C", "Heward J", "Aryal NK", "Tavana O", "Wen J", "Fitzgibbon J", "Dogan A", "Younes A", "Melnick AM", "Wendel HG"], "40341256": ["Izumi S", "Ohtani K", "Matsumoto M", "Shibata S", "Rahmutulla B", "Fukuyo M", "Nishimoto M", "Miyagawa H", "Sakaida E", "Yokote K", "Kitabayashi I", "Araki K", "Kaneda A", "Hoshii T"], "41941749": ["Ortmann BM", "Pauzaite T", "Bertlin JAC", "Seear RV", "Arnaiz E", "Marzec LW", "Handyside A", "Bowker LM", "Barnett SE", "Harcourt K", "Lin S", "Salman AM", "Wilson L", "Harris AL", "Stewart GD", "Hepburn A", "Clare S", "Robson CN", "Coulson JM", "Speak AO", "Nathan JA"]};
-papers.forEach(p => { p.authors = AUTHORS[p.pmid] || []; });
+const AUTHORS: Record<number, string[]> = {"42827664": ["Nakagawa T", "Shima H", "Kawashima S", "Suzuki D", "Togashi N", "Kikuchi A", "Kanno J"], "42811910": ["Shankar R", "Bukhari A", "Sheikh IS"], "41714828": ["Tsang E", "Gloss BS", "Hayes JP", "Holland AJA", "Menezes MP", "Branson JA", "Mohammad SS", "Yan JJ", "Patel S", "Han VX", "Dale RC"], "40763969": ["Zhang X", "Jin M", "Wang M", "Ma N", "Gao J", "Li J", "Ma Y"], "40462431": ["Li Y", "Pan Z", "Zheng Z", "Zhu SY", "Gong Q", "Yin F", "Peng J", "Chen C"], "39765123": ["Zhang G", "Niu Y", "Xu Z", "Qin J", "Yang Z"], "39169470": ["Ünsel-Bolat G", "Bolat H"], "38313655": ["Ding L", "Wei LW", "Li TS", "Chen J"], "38108116": ["Ng VHL", "Hart F", "Kothur K", "Buckley M", "Harb C", "Gill D"], "38048716": ["Tiwari R", "Viswanathan LG", "Chowdary RM", "Kenchaiah R", "Asranna A", "Sinha S"], "36173874": ["Roston A", "Gibson W"], "35385430": ["Weng R", "Nenning KH", "Schwarz M", "Riedhammer KM", "Brunet T", "Wagner M", "Kasprian G", "Lehrner J", "Zimprich F", "Bonelli SB", "Krenn M"], "34345025": ["Weerts MJA", "Lanko K", "Guzmán-Vega FJ", "Jackson A", "Ramakrishnan R", "Cardona-Londoño KJ", "Peña-Guerra KA", "van Bever Y", "van Paassen BW", "Kievit A", "van Slegtenhorst M", "Allen NM", "Kehoe CM", "Robinson HK", "Pang L", "Banu SH", "Zaman M", "Efthymiou S", "Houlden H", "Järvelä I", "Lauronen L", "Määttä T", "Schrauwen I", "Leal SM", "Ruivenkamp CAL", "Barge-Schaapveld DQCM", "Peeters-Scholte CMPCD", "Galehdari H", "Mazaheri N", "Sisodiya SM", "Harrison V", "Sun A", "Thies J", "Pedroza LA", "Lara-Taranchenko Y", "Chinn IK", "Lupski JR", "Garza-Flores A", "McGlothlin J", "Yang L", "Huang S", "Wang X", "Jewett T", "Rosso G", "Lin X", "Mohammed S", "Merritt JL 2nd", "Mirzaa GM", "Timms AE", "Scheck J", "Elting MW", "Polstra AM", "Schenck L", "Ruzhnikov MRZ", "Vetro A", "Montomoli M", "Guerrini R", "Koboldt DC", "Mosher TM", "Pastore MT", "McBride KL", "Peng J", "Pan Z", "Willemsen M", "Koning S", "Turnpenny PD", "de Vries BBA", "Gilissen C", "Pfundt R", "Lees M", "Braddock SR", "Klemp KC", "Vansenne F", "van Gijn ME", "Quindipan C", "Deardorff MA", "Hamm JA", "Putnam AM", "Baud R", "Walsh L", "Lynch SA", "Baptista J", "Person RE", "Monaghan KG", "Crunk A", "Keller-Ramey J", "Reich A", "Elloumi HZ", "Alders M", "Kerkhof J", "McConkey H", "Haghshenas S", "Maroofian R", "Sadikovic B", "Banka S", "Arold ST", "Barakat TS"], "32546566": ["Roston A", "Evans D", "Gill H", "McKinnon M", "Isidor B", "Cogné B", "Mwenifumbo J", "van Karnebeek C", "An J", "Jones SJM", "Farrer M", "Demos M", "Connolly M", "Gibson WT"], "31685013": ["Krzyzewska IM", "Maas SM", "Henneman P", "Lip KVD", "Venema A", "Baranano K", "Chassevent A", "Aref-Eshghi E", "van Essen AJ", "Fukuda T", "Ikeda H", "Jacquemont M", "Kim HG", "Labalme A", "Lewis SME", "Lesca G", "Madrigal I", "Mahida S", "Matsumoto N", "Rabionet R", "Rajcan-Separovic E", "Qiao Y", "Sadikovic B", "Saitsu H", "Sweetser DA", "Alders M", "Mannens MMAM"], "31440728": ["Hiraide T", "Hattori A", "Ieda D", "Hori I", "Saitoh S", "Nakashima M", "Saitsu H"], "31110234": ["Den K", "Kato M", "Yamaguchi T", "Miyatake S", "Takata A", "Mizuguchi T", "Miyake N", "Mitsuhashi S", "Matsumoto N"], "29322246": ["Hiraide T", "Nakashima M", "Yamoto K", "Fukuda T", "Kato M", "Ikeda H", "Sugie Y", "Aoto K", "Kaname T", "Nakabayashi K", "Ogata T", "Matsumoto N", "Saitsu H"], "27106595": ["Labonne JD", "Lee KH", "Iwase S", "Kong IK", "Diamond MP", "Layman LC", "Kim CH", "Kim HG"], "25428890": ["Palumbo O", "Palumbo P", "Delvecchio M", "Palladino T", "Stallone R", "Crisetti M", "Zelante L", "Carella M"], "41386636": ["Sahu P", "Kashyap S", "Kumar A", "Munshi A"], "39695270": ["Magee K", "McGonigle W", "Pressman R", "Thorson W", "Barbouth D", "Borja NA"], "39632905": ["Gogate A", "Kaur K", "Khalil R", "Bashtawi M", "Morris MA", "Goodspeed K", "Evans P", "Chahrour MH"], "39096015": ["Viswanathan S", "Oliver KL", "Regan BM", "Schneider AL", "Myers CT", "Mehaffey MG", "LaCroix AJ", "Antony J", "Webster R", "Cardamone M", "Subramanian GM", "Chiu ATG", "Roza E", "Teleanu RI", "Malone S", "Leventer RJ", "Gill D", "Berkovic SF", "Hildebrand MS", "Goad BS", "Howell KB", "Symonds JD", "Brunklaus A", "Sadleir LG", "Zuberi SM", "Mefford HC", "Scheffer IE"], "38125836": ["Witzel MGW", "Gebhard C", "Wenzel S", "Kleier S", "Eichhorn B", "Lorenz P", "von der Heyden L", "Kuhn M", "Luedeke M", "Döcker M", "Jüngling J", "Schulte B", "Hörtnagel K", "Glaubitz R", "Knippenberger S", "Teubert A", "Abicht A", "Neuhann TM"], "38114583": ["Pande S", "Majethia P", "Nair K", "Rao LP", "Mascarenhas S", "Kaur N", "do Rosario MC", "Neethukrishna K", "Chaurasia A", "Hunakunti B", "Jadhav N", "Xavier S", "Kumar J", "Bhat V", "Bhavani GS", "Narayanan DL", "Yatheesha BL", "Patil SJ", "Nampoothiri S", "Kamath N", "Aroor S", "Bhat Y R", "Lewis LE", "Sharma S", "Bajaj S", "Sankhyan N", "Siddiqui S", "Nayak SS", "Bielas S", "Girisha KM", "Shukla A"], "36919607": ["Yüksel Ülker A", "Uludağ Alkaya D", "Çağlayan AO", "Usluer E", "Aykut A", "Aslanger A", "Vural M", "Tüysüz B"], "35183220": ["Álvarez-Mora MI", "Sánchez A", "Rodríguez-Revenga L", "Corominas J", "Rabionet R", "Puig S", "Madrigal I"], "41933071": ["Ren X", "Jiang J", "Hu X", "Zhang M", "Li J", "Lu J", "Xia W", "Ding C", "Meng Q", "Huang B"], "40033033": ["Lin Z", "Rong B", "Lyu R", "Zheng Y", "Chen Y", "Yan J", "Wu M", "Gao X", "Tang F", "Lan F", "Tong MH"], "41087863": ["Wit N", "Bertlin J", "Hynes-Allen A", "van den Ameele J", "Nathan J"], "37030068": ["Bao S", "Xu C"], "37790395": ["Tsukahara T", "Kethireddy S", "Bonefas K", "Chen A", "Sutton BL", "Dou Y", "Iwase S", "Sutton MA"], "34806773": ["Michurina A", "Sakib MS", "Kerimoglu C", "Krüger DM", "Kaurani L", "Islam MR", "Joshi PD", "Schröder S", "Centeno TP", "Zhou J", "Pradhan R", "Cha J", "Xu X", "Eichele G", "Zeisberg EM", "Kranz A", "Stewart AF", "Fischer A"], "35137160": ["Hanna CW", "Huang J", "Belton C", "Reinhardt S", "Dahl A", "Andrews S", "Stewart AF", "Kranz A", "Kelsey G"], "35196069": ["Nacarelli T", "Azar A", "Potnis M", "Johannes G", "Mell J", "Johnson FB", "Brown-Borg H", "Noguchi E", "Sell C"], "34155378": ["Ortmann BM", "Burrows N", "Lobb IT", "Arnaiz E", "Wit N", "Bailey PSJ", "Jordon LH", "Lombardi O", "Peñalver A", "McCaffrey J", "Seear R", "Mole DR", "Ratcliffe PJ", "Maxwell PH", "Nathan JA"], "32389824": ["Kranz A", "Anastassiadis K"], "33006969": ["Förster B", "Demangel C", "Thye T"], "17355966": ["Lee JH", "Tate CM", "You JS", "Skalnik DG"], "22927943": ["Lee JH", "Skalnik DG"], "24550110": ["Bledau AS", "Schmidt K", "Neumann K", "Hill U", "Ciotta G", "Gupta A", "Torres DC", "Fu J", "Kranz A", "Stewart AF", "Anastassiadis K"], "27519569": ["Lin H", "Min Z", "Tao Q"], "28619824": ["Brici D", "Zhang Q", "Reinhardt S", "Dahl A", "Hartmann H", "Schmidt K", "Goveas N", "Huang J", "Gahurova L", "Kelsey G", "Anastassiadis K", "Stewart AF", "Kranz A"], "29916805": ["Schmidt K", "Zhang Q", "Tasdogan A", "Petzold A", "Dahl A", "Arneth BM", "Slany R", "Fehling HJ", "Kranz A", "Stewart AF", "Anastassiadis K"], "39235528": ["Portelinha A", "Wang S", "Parsa S", "Jiang M", "Gorelick AN", "Mohanty S", "Sharma S", "de Stanchina E", "Berishaj M", "Zhao C", "Heward J", "Aryal NK", "Tavana O", "Wen J", "Fitzgibbon J", "Dogan A", "Younes A", "Melnick AM", "Wendel HG"], "40341256": ["Izumi S", "Ohtani K", "Matsumoto M", "Shibata S", "Rahmutulla B", "Fukuyo M", "Nishimoto M", "Miyagawa H", "Sakaida E", "Yokote K", "Kitabayashi I", "Araki K", "Kaneda A", "Hoshii T"], "41941749": ["Ortmann BM", "Pauzaite T", "Bertlin JAC", "Seear RV", "Arnaiz E", "Marzec LW", "Handyside A", "Bowker LM", "Barnett SE", "Harcourt K", "Lin S", "Salman AM", "Wilson L", "Harris AL", "Stewart GD", "Hepburn A", "Clare S", "Robson CN", "Coulson JM", "Speak AO", "Nathan JA"]};
+papers.forEach(p => { if (p.pmid !== null) p.authors = AUTHORS[p.pmid] ?? []; });
 /* ---------- Full-text curation from the Resource Hub project PDFs (Oct 2026) ---------- */
-const byId = arr => id => arr.find(x => x.id === id);
-const doiUrl = d => 'https://doi.org/' + d;
-const pp = papers.find.bind(papers);
-const enrich = (pmid, o) => { const p = pp(x => x.pmid === pmid); if (p) Object.assign(p, o); };
+const byId = <T extends {id: string}>(arr: T[]) => (id: string): T => required(arr.find(x => x.id === id), id);
+const doiUrl = (d: string) => 'https://doi.org/' + d;
+const enrich = (pmid: number, changes: Partial<Paper>) => update(required(papers.find(p => p.pmid === pmid), String(pmid)), changes);
 
 // Paper-level details (all as printed in each paper)
 enrich(36173874, {nrep:'Summary of 38 reported individuals (no new cases)', inst:'University of British Columbia, Vancouver, Canada', contacts:[['Alexandra Roston','alexandra.roston@phsa.ca'],['William T. Gibson','wtgibson@bcchr.ca']], notes:'Revised 27 Feb 2025. Lists OMIM 619000 (IDDSELD) and 611055 (SETD1B). The 2025 revision adds that Dr Gibson reviews SETD1B variants of uncertain significance.', fulltext:true});
@@ -166,7 +174,7 @@ enrich(34806773, {inst:'DZNE Göttingen, Germany', contacts:[['André Fischer','
 enrich(32389824, {inst:'TU Dresden, Germany', contacts:[['Konstantinos Anastassiadis','konstantinos.anastassiadis@tu-dresden.de']], notes:'Reviews every Setd1b mouse model from the Dresden group, including some unpublished data.', fulltext:true});
 
 // Papers found in the full texts (cited, not in the PubMed SETD1B search)
-const A2 = (p, a) => { p.authors = a; return p; };
+const A2 = (p: Paper, a: string[]) => { p.authors = a; return p; };
 papers.push(
   A2(P(10323735,1999,'Sathya P','De novo deletion 12q: report of a patient with 12q24.31q24.33 deletion.','Am J Med Genet','disorder',['clinical'],{kind:'Case report · deletion', citedBy:'Roston 2021'}), ['Sathya P','Tomkins DJ','Freeman V','Paes B','Nowaczyk MJ']),
   A2(P(20648245,2010,'Baple E','A microdeletion at 12q24.31 can mimic Beckwith-Wiedemann syndrome neonatally.','Mol Syndromol','disorder',['clinical'],{kind:'Case report · deletion', citedBy:'GeneReviews'}), ['Baple E','Palmer R','Hennekam RC']),
@@ -188,9 +196,9 @@ papers.push(
 
 // Models: details from the Dresden review and the primary papers
 const M = byId(models);
-Object.assign(M('m-flox'), {name:'Conditional <i>Setd1b</i> allele (loxP-flanked exon 5)', plain:'Setd1b floxed exon 5 conditional allele', what:'Floxed mouse line', areas:['embryo','tools'], refs:[24550110,32389824,34806773], holder:'TU Dresden (Anastassiadis, Kranz, Stewart)', note:'Cre deletes the frame-shifting exon 5 and creates a premature stop. Constitutive knockouts die at E10.5–E11.5. The Dresden group has supplied these mice to other labs.'});
-Object.assign(M('m-forebrain'), {name:'Forebrain neuron <i>Setd1b</i> knockout (CamKII-Cre)', plain:'Setd1b cKO CamKII-Cre forebrain excitatory neurons', what:'Tissue-specific knockout mouse', note:'Floxed exon 5 crossed to CamKII-Cre (Minichiello 1999), C57BL/6J. Deletion starts at postnatal weeks 2–3. Severe learning impairment in the Morris water maze. Floxed mice from TU Dresden.', refs:[34806773]});
-Object.assign(M('m-oocyte'), {name:'Oocyte <i>Setd1b</i> knockout (Gdf9-iCre)', plain:'Setd1b oocyte knockout Gdf9-iCre maternal effect', note:'Maternal-effect gene: embryos from mutant mothers arrest before the first cleavage.', refs:[28619824,35137160,32389824]});
+update(M('m-flox'), {name:'Conditional <i>Setd1b</i> allele (loxP-flanked exon 5)', plain:'Setd1b floxed exon 5 conditional allele', what:'Floxed mouse line', areas:['embryo','tools'], refs:[24550110,32389824,34806773], holder:'TU Dresden (Anastassiadis, Kranz, Stewart)', note:'Cre deletes the frame-shifting exon 5 and creates a premature stop. Constitutive knockouts die at E10.5–E11.5. The Dresden group has supplied these mice to other labs.'});
+update(M('m-forebrain'), {name:'Forebrain neuron <i>Setd1b</i> knockout (CamKII-Cre)', plain:'Setd1b cKO CamKII-Cre forebrain excitatory neurons', what:'Tissue-specific knockout mouse', note:'Floxed exon 5 crossed to CamKII-Cre (Minichiello 1999), C57BL/6J. Deletion starts at postnatal weeks 2–3. Severe learning impairment in the Morris water maze. Floxed mice from TU Dresden.', refs:[34806773]});
+update(M('m-oocyte'), {name:'Oocyte <i>Setd1b</i> knockout (Gdf9-iCre)', plain:'Setd1b oocyte knockout Gdf9-iCre maternal effect', note:'Maternal-effect gene: embryos from mutant mothers arrest before the first cleavage.', refs:[28619824,35137160,32389824]});
 models.push(
   {type:'model', id:'m-vav', name:'Blood-system <i>Setd1b</i> knockout (Vav-Cre)', plain:'Setd1b Vav-Cre hematopoietic knockout', what:'Tissue-specific knockout mouse', organism:'Mouse', col:'mouse', access:'authors', where:'Ask the authors', year:2018, areas:['blood'], refs:[29916805,32389824], note:'Adult lethality with low platelets and lymphocytes and multilineage dysplasia.'},
   {type:'model', id:'m-rosa', name:'Inducible <i>Setd1b</i> knockout (Rosa26-CreERT2)', plain:'Setd1b Rosa26-CreERT2 inducible knockout mice and ES cells', what:'Inducible knockout mice and ES cells', organism:'Mouse', col:'mouse', access:'authors', where:'Ask the authors', year:2014, areas:['embryo'], refs:[24550110,32389824], note:'Setd1b-deleted ES cells survive and reprogram. Per the 2020 review, adult deletion is fatal within 30 weeks, and some pregnancy data are unpublished.'},
@@ -203,7 +211,7 @@ models.push(
    no stated route to the lines. Three rows per the one-row-per-product rule: patient material, engineered lines, 3D. */
 const ESHG_DOI = '10.1038/s41431-025-01936-4';
 const ESHG_CAVEAT = 'Known only from a conference abstract: no peer-reviewed paper, no repository deposit, and no statement that the lines can be shared.';
-const ESHG_USE = app => ({au:'Shi Y', year:2025, jr:'Eur J Hum Genet, ESHG 2025 abstract C11.02', doi:ESHG_DOI, url:doiUrl(ESHG_DOI), app, status:'abstract', sample:'Human stem cell\u2013derived neural cultures', lab:'Barakat lab, Erasmus MC', src:'Abstract text checked 28 Nov 2026; no full paper exists yet'});
+const ESHG_USE = (app: string): Use => ({au:'Shi Y', year:2025, jr:'Eur J Hum Genet, ESHG 2025 abstract C11.02', doi:ESHG_DOI, url:doiUrl(ESHG_DOI), app, status:'abstract', sample:'Human stem cell\u2013derived neural cultures', lab:'Barakat lab, Erasmus MC', src:'Abstract text checked 28 Nov 2026; no full paper exists yet'});
 models.push(
   {type:'model', id:'m-ipsc-patient', name:'Patient-derived iPSC lines (SETD1B variants)', plain:'SETD1B patient iPSC induced pluripotent stem cell lines Erasmus MC personalised medicine', what:'Patient iPSC lines, differentiated to neural stem cells and excitatory neurons', organism:'Human cells', col:'patient', access:'authors', where:'Ask the authors', year:2025, areas:['clinical','neuro'], refs:[ESHG_DOI], caveat:ESHG_CAVEAT, uses:[ESHG_USE('Differentiation to neurons; patient-specific antiepileptic drug response')], note:'iPSCs from individuals in the Erasmus MC cohort, used as a personalised-medicine readout: each patient\u2019s neurons showed their own electrophysiological features and their own response to antiepileptic drugs. How many lines there are, which variants they carry and whether they can be shared are not stated; not in Cellosaurus.'},
   {type:'model', id:'m-hesc-setd1b', name:'<i>SETD1B</i><sup>+/\u2212</sup> human ES cells, neural stem cells and neurons', plain:'SETD1B heterozygous human embryonic stem cell hESC lines neural stem cells excitatory neurons haploinsufficiency', what:'Human stem cell lines and the 2D neural cultures made from them', organism:'Human cells', col:'cells', access:'authors', where:'Ask the authors', year:2025, areas:['neuro','mechanism','tools'], refs:[ESHG_DOI], confirm:'The abstract reports human ES cells, patient iPSCs and SETD1B+/− neurons without saying which line the heterozygous cells were made in, or how.', caveat:ESHG_CAVEAT, uses:[ESHG_USE('RNA sequencing, morphology, electrophysiology, NMDA-receptor inhibition')], note:'Haploinsufficient neurons are electrophysiologically hyperactive, which the authors offer as an explanation for the epilepsy; inhibiting NMDA receptors rescued the hyperactivity. Gene expression in the neural stem cells was reported as unaffected.'},
@@ -211,18 +219,18 @@ models.push(
 );
 
 // Reagents other than antibodies
-const reagents = [
+const reagents: DirectoryData['reagents'] = [
   {type:'reagent', id:'rg-flag', species:['Human'], name:'FLAG-SETD1B expression constructs (wild type and patient variants)', what:'Mammalian expression plasmids; used with HA-ASH2 in HEK293 cells', access:'authors', where:'Ask the authors', areas:['mechanism','clinical'], col:'reagents', refs:[34345025,17355966], note:'Wild-type construct from David Skalnik (Indiana University). Variant constructs made in Weerts 2021 (methods in its Supplementary Methods). Not deposited at Addgene.'},
   {type:'reagent', id:'rg-rnascope', species:['Mouse'], name:'RNAscope probe for mouse Setd1b', what:'In situ hybridization probe (ACD); catalog number not printed', access:'vendor', where:'ACD (Bio-Techne)', areas:['neuro','tools'], col:'reagents', refs:[34806773], url:pm(34806773)},
   {type:'reagent', id:'rg-zf', species:['Zebrafish'], name:'Zebrafish setd1ba in situ probe (primer sequences)', what:'383 bp probe on NM_001045134.2; primers printed in the paper', access:'open', where:'Primer sequences in the paper', areas:['embryo','neuro'], col:'reagents', refs:[27106595], url:pm(27106595), note:'F 5′-CCCTAGAACCCCTGGTCATGAAGGC-3′, R 5′-GAGGAATGCCAGCACTGAGCACAGG-3′'}
 ];
 // Antibodies against histone marks used in SETD1B studies
-const H = (cat, brand, target, apps) => ({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, target, apps, react:'Mouse (as used)', host:'As sold by vendor', access:'vendor', where:brand, url:pm(34806773), areas:['neuro','tools'], col:'reagents', refs:[34806773], usedIn:'Michurina 2022 (neuronal ChIP-seq)'});
+const H = (cat: string, brand: string, target: string, apps: string): Antibody => ({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, target, apps, react:'Mouse (as used)', host:'As sold by vendor', access:'vendor', where:brand, url:pm(34806773), areas:['neuro','tools'], col:'reagents', refs:[34806773], usedIn:'Michurina 2022 (neuronal ChIP-seq)'});
 antibodies.push(H('ab8580','Abcam','H3K4me3','ChIP'), H('ab8895','Abcam','H3K4me1','ChIP'), H('ab4729','Abcam','H3K27ac','ChIP'), H('07-352','Millipore','H3K9ac','ChIP'));
 
 // Datasets
-const GEO = a => 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + a;
-const datasets = [
+const GEO = (a: string) => 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=' + a;
+const datasets: DirectoryData['datasets'] = [
   {type:'dataset', id:'d-gse180326', species:['Mouse'], name:'GEO GSE180326: Setd1b knockout hippocampal neurons', what:'Mouse neuronal ChIP-seq (H3K4me3, H3K4me1, H3K27ac, H3K9ac), nuclear RNA-seq and single-nucleus RNA-seq', access:'open', where:'GEO', url:GEO('GSE180326'), year:2022, areas:['neuro'], col:'data', refs:[34806773], note:'The paper does not say which experiments sit under this accession.'},
   {type:'dataset', id:'d-gse319821', species:['Human'], name:'GEO GSE319821: blood single-cell RNA-seq before and after ketogenic diet', what:'25,159 blood cells from one child with SETD1B-related epilepsy (before and 3 months into a modified Atkins diet) and a matched control', access:'open', where:'GEO', url:GEO('GSE319821'), year:2026, areas:['clinical'], col:'data', refs:[41714828]},
   {type:'dataset', id:'d-episig', species:['Human'], name:'SETD1B DNA methylation signature (3,340 CpGs)', what:'Signature CpG list in Additional file 2, Table S2; built from 5 patients and 59 controls on the Illumina EPIC array', access:'open', where:'Clinical Epigenetics supplement', url:pm(31685013), year:2019, areas:['clinical'], col:'data', refs:[31685013], note:'Raw array data are on request. No trained classifier was released.'},
@@ -232,14 +240,14 @@ const datasets = [
   {type:'dataset', id:'d-decipher', species:['Human'], name:'DECIPHER 12q24.31 deletion cases 251274, 259210, 272960', what:'Deletion records used for comparison in Palumbo 2015 and Labonne 2016', access:'open', where:'DECIPHER', url:'https://www.deciphergenomics.org/patient/251274', year:2016, areas:['clinical'], col:'data', refs:[25428890,27106595]}
 ];
 
-const services = [
+const services: DirectoryData['services'] = [
   {type:'service', id:'s-gibson', species:['Human'], name:'Inquiries about SETD1B variants of uncertain significance', what:'GeneReviews author note (added Feb 2025): “Contact Dr William T Gibson (wtgibson@bcchr.ca) to inquire about review of EED, EZH2, and SETD1B variants of uncertain significance.” His team (BC Children’s Hospital Research Institute) may be contacted at epigeneticregistry@bcchr.ca. No formal review service is described.', access:'authors', where:'wtgibson@bcchr.ca', url:pm(36173874), areas:['clinical'], col:'data', refs:[36173874], contacts:[['William T. Gibson','wtgibson@bcchr.ca'],['Epigenetic disorders team','epigeneticregistry@bcchr.ca']]}
 ];
 
 /* 28 Nov 2026: the ESHG 2025 abstract reports patient iPSCs, SETD1B+/− human neurons and cerebral organoids, so the
    three “does not exist” needs — no patient iPSCs, no human neuron models, no model carrying a patient variant — are
    retired. What is left is an access problem rather than an absence, so one need replaces them. */
-const gaps = [
+const gaps: DirectoryData['gaps'] = [
   {type:'gap', id:'g-plasmid', species:['Human'], name:'No plasmids deposited', what:'Addgene has no SETD1B constructs. A FLAG-SETD1B construct (Skalnik lab) and patient-variant versions (Weerts 2021) exist but are only available from the labs.', areas:['tools'], col:'reagents', url:'https://www.addgene.org/search/catalog/plasmids/?q=SETD1B'},
   {type:'gap', id:'g-searchlight', species:['Human'], name:'Not in Simons Searchlight', what:'The Foundation’s Contact Registry is the only SETD1B-specific family registry found.', areas:['clinical'], col:'data', url:'https://www.simonssearchlight.org/research/what-we-study/'},
   {type:'gap', id:'g-onelab', species:['Human'], name:'Human models exist, but only one lab is known to have them', what:'Patient iPSCs, SETD1B+/− neurons and cerebral organoids are reported by one group (Barakat lab, Erasmus MC) in a 2025 conference abstract. There is no paper, no repository deposit and no stated route to request them.', areas:['clinical','neuro'], col:'patient', url:doiUrl(ESHG_DOI), urlLabel:'Read the abstract'},
@@ -250,27 +258,27 @@ const gaps = [
    Sources: CiteAb search "SETD1B" (citation counts and cited applications), Proteintech 55005-1-AP citation list,
    CST 44922 and Fortis A302-281A product pages, and the 21 full-text papers in the Resource Hub project. */
 const PT = 'Proteintech citation list';
-papers.push(Object.assign(P(39639179,2025,'Zhang J','Histone methyltransferases MLL2 and SETD1A/B play distinct roles in H3K4me3 deposition during the transition from totipotency to pluripotency.','EMBO J','biology',['embryo','mechanism'],{species:['Mouse'], kind:'Mouse embryo study', notes:'Last author: Liu X. Found through the Proteintech 55005-1-AP citation list.'}), {authors:[]}));
+papers.push(update(P(39639179,2025,'Zhang J','Histone methyltransferases MLL2 and SETD1A/B play distinct roles in H3K4me3 deposition during the transition from totipotency to pluripotency.','EMBO J','biology',['embryo','mechanism'],{species:['Mouse'], kind:'Mouse embryo study', notes:'Last author: Liu X. Found through the Proteintech 55005-1-AP citation list.'}), {authors:[]}));
 
 const AB = byId(antibodies);
-const setAb = (id, o) => Object.assign(AB(id), o);
+const setAb = (id: string, changes: Partial<Antibody>) => update(AB(id), changes);
 setAb('a-550051AP', {
   citeab:9, citedApps:'WB, IHC and 4 more', vendorCites:11,
   vendorVal:'Vendor marks it “KD/KO validated” and lists 11 publications. Observed bands at 250–260 kDa and 450 kDa (calculated 209 kDa), plus an unidentified band near 70 kDa.',
   uses:[
-    {pmid:39639179, year:2025, au:'Zhang J', jr:'EMBO J', app:'IF', sample:'Mouse embryos', ko:true, setd1b:true, note:'Vendor flags this citation as knockdown/knockout validated.', src:PT},
-    {pmid:40228655, year:2025, au:'Wang L', jr:'Life Sci', app:'WB', sample:'Mouse brain (stroke model)', setd1b:true, src:PT},
-    {pmid:36961398, year:2023, au:'Liao X', jr:'Mol Cancer Res', app:'ChIP', sample:'Human glioma cells', src:PT},
-    {pmid:36729835, year:2023, au:'Asami M', jr:'Cell Rep', app:'WB', sample:'Mouse one-cell embryos', src:PT},
-    {pmid:36580757, year:2023, au:'Chen L', jr:'Int Immunopharmacol', app:'WB, IHC, ChIP', sample:'Mouse', flag:'This paper studies SETDB1, a different protein. Check which antibody was actually used before relying on it.', src:PT},
-    {pmid:34884975, year:2021, au:'Chen C', jr:'Int J Mol Sci', app:'WB', sample:'Human liver cancer cells', src:PT}
+    {status:'listed', pmid:39639179, year:2025, au:'Zhang J', jr:'EMBO J', app:'IF', sample:'Mouse embryos', ko:true, setd1b:true, note:'Vendor flags this citation as knockdown/knockout validated.', src:PT},
+    {status:'listed', pmid:40228655, year:2025, au:'Wang L', jr:'Life Sci', app:'WB', sample:'Mouse brain (stroke model)', setd1b:true, src:PT},
+    {status:'listed', pmid:36961398, year:2023, au:'Liao X', jr:'Mol Cancer Res', app:'ChIP', sample:'Human glioma cells', src:PT},
+    {status:'listed', pmid:36729835, year:2023, au:'Asami M', jr:'Cell Rep', app:'WB', sample:'Mouse one-cell embryos', src:PT},
+    {status:'listed', pmid:36580757, year:2023, au:'Chen L', jr:'Int Immunopharmacol', app:'WB, IHC, ChIP', sample:'Mouse', flag:'This paper studies SETDB1, a different protein. Check which antibody was actually used before relying on it.', src:PT},
+    {status:'listed', pmid:34884975, year:2021, au:'Chen C', jr:'Int J Mol Sci', app:'WB', sample:'Human liver cancer cells', src:PT}
   ], usesNote:'6 of the 11 vendor-listed publications were visible.'});
 setAb('a-A302281A', {brand:'Bethyl (Fortis Life Sciences)', where:'Fortis Life Sciences', citeab:10, citedApps:'WB, IHC and 4 more', vendorCites:7, vendorVal:'Validated by the vendor for immunoprecipitation only (one IP-western image). Epitope listed as residues 1400–1450, immunogen as 1425–1475.'});
 setAb('a-A302280A', {brand:'Bethyl (Fortis Life Sciences)', where:'Fortis Life Sciences', citeab:1, citedApps:'IHC, IP'});
 setAb('a-IHC00641', {brand:'Bethyl (Fortis Life Sciences)', where:'Fortis Life Sciences', citeab:0});
 ['a-PA5116923','a-PA540072','a-PA554491','a-PA566255','a-HPA059412'].forEach(id => setAb(id, {citeab:0}));
 setAb('a-HPA021667', {citeab:1, citedApps:'WB, IHC, ICC'});
-const NA = (cat, brand, host, apps, react, url, extra) => Object.assign({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, apps, react, host, access:'vendor', where:brand, url, areas:['tools'], col:'reagents'}, extra);
+const NA = (cat: string, brand: string, host: string, apps: string, react: string, url: string, extra: Partial<Antibody>): Antibody => ({type:'antibody', id:'a-' + cat.replace(/[^a-z0-9]/gi,''), name:cat, brand, apps, react, host, access:'vendor', where:brand, url, areas:['tools'], col:'reagents', ...extra});
 antibodies.push(
   NA('44922','Cell Signaling Technology','Rabbit monoclonal (recombinant, clone D1U5D)','WB, IP','Human, mouse, monkey','https://www.cellsignal.com/products/primary-antibodies/set1b-d1u5d-rabbit-monoclonal-antibody/44922', {citeab:10, citedApps:'WB, IP', vendorVal:'Detects endogenous SET1B; predicted 320 kDa. No knockout or knockdown data shown. Listed reactivity is based on sequence homology, not CST testing.'}),
   NA('ab113984','Abcam','Rabbit polyclonal','','Human and others','https://www.citeab.com/antibodies/736659-ab113984-anti-setd1b-antibody', {citeab:4, citedApps:'WB, IHC and 3 more'}),
@@ -279,35 +287,35 @@ antibodies.push(
   NA('ab300479','Abcam','Rabbit monoclonal (recombinant, clone EPR25142-11)','','Mouse','https://www.citeab.com/antibodies/15837724-ab300479-anti-setd1b-antibody-epr25142-11', {citeab:1, citedApps:'WB', vendorVal:'Also sold carrier-free as ab300480 (1 citation on CiteAb).'}),
   NA('NBP1-28684','Novus Biologicals','Rabbit polyclonal','','Human','https://www.citeab.com/antibodies/459789-nbp1-28684-set1b-antibody', {citeab:1, citedApps:'IHC, IP'})
 );
-['a-ab8580','a-ab8895','a-ab4729','a-07352'].forEach(id => setAb(id, {uses:[{pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'ChIP-seq', sample:'FACS-sorted mouse hippocampal neurons, Setd1b knockout vs control', setd1b:true, src:'Full text (project PDF)'}]}));
+['a-ab8580','a-ab8895','a-ab4729','a-07352'].forEach(id => setAb(id, {uses:[{status:'verified', pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'ChIP-seq', sample:'FACS-sorted mouse hippocampal neurons, Setd1b knockout vs control', setd1b:true, src:'Full text (project PDF)'}]}));
 
 // Models and other reagents: papers that actually used them
-const MU = (id, uses) => { const m = models.find(x => x.id === id) || reagents.find(x => x.id === id); m.uses = uses; };
+const MU = (id: string, uses: Use[]) => { required(models.find(x => x.id === id) ?? reagents.find(x => x.id === id), id).uses = uses; };
 MU('m-flox', [
-  {pmid:24550110, year:2014, au:'Bledau AS', jr:'Development', app:'Made the allele; whole-body and ES-cell deletion', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
-  {pmid:28619824, year:2017, au:'Brici D', jr:'Development', app:'Oocyte deletion (Gdf9-iCre)', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
-  {pmid:29916805, year:2018, au:'Schmidt K', jr:'eLife', app:'Blood-system deletion (Vav-Cre)', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
-  {pmid:35137160, year:2022, au:'Hanna CW', jr:'Nucleic Acids Res', app:'Oocyte deletion', lab:'Kelsey lab', note:'Dresden authors are co-authors; allele source not checked in the full text.', src:'Author list'},
-  {pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'Forebrain neuron deletion (CamKII-Cre)', lab:'Fischer lab, DZNE Göttingen', note:'States the mice were provided by Kranz and Stewart (TU Dresden).', src:'Full text (project PDF)'}
+  {status:'verified', pmid:24550110, year:2014, au:'Bledau AS', jr:'Development', app:'Made the allele; whole-body and ES-cell deletion', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
+  {status:'verified', pmid:28619824, year:2017, au:'Brici D', jr:'Development', app:'Oocyte deletion (Gdf9-iCre)', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
+  {status:'verified', pmid:29916805, year:2018, au:'Schmidt K', jr:'eLife', app:'Blood-system deletion (Vav-Cre)', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
+  {status:'listed', pmid:35137160, year:2022, au:'Hanna CW', jr:'Nucleic Acids Res', app:'Oocyte deletion', lab:'Kelsey lab', note:'Dresden authors are co-authors; allele source not checked in the full text.', src:'Author list'},
+  {status:'verified', pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'Forebrain neuron deletion (CamKII-Cre)', lab:'Fischer lab, DZNE Göttingen', note:'States the mice were provided by Kranz and Stewart (TU Dresden).', src:'Full text (project PDF)'}
 ]);
-MU('m-forebrain', [{pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'Behavior, neuronal ChIP-seq and RNA-seq', lab:'Fischer lab, DZNE Göttingen', src:'Full text (project PDF)'}]);
+MU('m-forebrain', [{status:'verified', pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'Behavior, neuronal ChIP-seq and RNA-seq', lab:'Fischer lab, DZNE Göttingen', src:'Full text (project PDF)'}]);
 MU('m-oocyte', [
-  {pmid:28619824, year:2017, au:'Brici D', jr:'Development', app:'Oocyte and early embryo phenotyping', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
-  {pmid:35137160, year:2022, au:'Hanna CW', jr:'Nucleic Acids Res', app:'Oocyte H3K4me3 profiling', lab:'Kelsey lab', src:'Title and abstract'}
+  {status:'verified', pmid:28619824, year:2017, au:'Brici D', jr:'Development', app:'Oocyte and early embryo phenotyping', lab:'TU Dresden', src:'Kranz 2020 review (full text)'},
+  {status:'listed', pmid:35137160, year:2022, au:'Hanna CW', jr:'Nucleic Acids Res', app:'Oocyte H3K4me3 profiling', lab:'Kelsey lab', src:'Title and abstract'}
 ]);
-MU('m-vav', [{pmid:29916805, year:2018, au:'Schmidt K', jr:'eLife', app:'Blood stem cell phenotyping, transplants', lab:'TU Dresden', src:'Kranz 2020 review (full text)'}]);
-MU('m-rosa', [{pmid:24550110, year:2014, au:'Bledau AS', jr:'Development', app:'ES-cell deletion and reprogramming', lab:'TU Dresden', src:'Kranz 2020 review (full text)'}]);
-MU('m-impc', [{pmid:null, year:null, au:'IMPC', jr:'IMPC portal', app:'Phenotyped across 15 body systems', lab:'Wellcome Sanger Institute', url:'https://www.mousephenotype.org/data/genes/MGI:2652820', src:'IMPC portal'}]);
+MU('m-vav', [{status:'verified', pmid:29916805, year:2018, au:'Schmidt K', jr:'eLife', app:'Blood stem cell phenotyping, transplants', lab:'TU Dresden', src:'Kranz 2020 review (full text)'}]);
+MU('m-rosa', [{status:'verified', pmid:24550110, year:2014, au:'Bledau AS', jr:'Development', app:'ES-cell deletion and reprogramming', lab:'TU Dresden', src:'Kranz 2020 review (full text)'}]);
+MU('m-impc', [{status:'verified', pmid:null, year:null, au:'IMPC', jr:'IMPC portal', app:'Phenotyped across 15 body systems', lab:'Wellcome Sanger Institute', url:'https://www.mousephenotype.org/data/genes/MGI:2652820', src:'IMPC portal'}]);
 MU('m-komp', []);
-MU('m-lcl', [{pmid:27106595, year:2016, au:'Labonne JD', jr:'Hum Genet', app:'RT-qPCR of deleted genes', lab:'Kim lab, Augusta University', src:'Full text (project PDF)'}]);
-MU('m-xen', [{pmid:27519569, year:2016, au:'Lin H', jr:'Mech Dev', app:'Organizer gene activation', lab:'Tao lab', src:'Title and abstract'}]);
-MU('m-germ', [{pmid:40033033, year:2025, au:'Lin Z', jr:'Cell Res', app:'Spermatid development', lab:'Tong lab', src:'Title and abstract'}]);
-MU('m-cereb', [{pmid:41933071, year:2026, au:'Ren X', jr:'Mol Psychiatry', app:'Cerebellar development', lab:'Huang lab', src:'Title and abstract'}]);
-MU('m-hif', [{pmid:34155378, year:2021, au:'Ortmann BM', jr:'Nat Genet', app:'Hypoxia gene activation', lab:'Nathan lab', src:'Title and abstract'}, {pmid:41941749, year:2026, au:'Ortmann BM', jr:'Cancer Res', app:'Kidney cancer HIF activity', lab:'Nathan lab', src:'Title and abstract'}]);
-MU('m-leuk', [{pmid:40341256, year:2025, au:'Izumi S', jr:'Leukemia', app:'Catalytic domain function', lab:'Hoshii lab', src:'Title and abstract'}]);
-MU('rg-flag', [{pmid:34345025, year:2021, au:'Weerts MJA', jr:'Genet Med', app:'Overexpression in HEK293: western blot, nuclear localization, ASH2 colocalization', lab:'Barakat lab, Erasmus MC', note:'Wild-type construct received from the Skalnik lab.', src:'Full text (project PDF)'}]);
-MU('rg-rnascope', [{pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'RNAscope on mouse brain sections', lab:'Fischer lab, DZNE Göttingen', src:'Full text (project PDF)'}]);
-MU('rg-zf', [{pmid:27106595, year:2016, au:'Labonne JD', jr:'Hum Genet', app:'Whole-mount in situ at 48 hpf and 5 dpf', lab:'Kim lab, Augusta University', src:'Full text (project PDF)'}]);
+MU('m-lcl', [{status:'verified', pmid:27106595, year:2016, au:'Labonne JD', jr:'Hum Genet', app:'RT-qPCR of deleted genes', lab:'Kim lab, Augusta University', src:'Full text (project PDF)'}]);
+MU('m-xen', [{status:'listed', pmid:27519569, year:2016, au:'Lin H', jr:'Mech Dev', app:'Organizer gene activation', lab:'Tao lab', src:'Title and abstract'}]);
+MU('m-germ', [{status:'listed', pmid:40033033, year:2025, au:'Lin Z', jr:'Cell Res', app:'Spermatid development', lab:'Tong lab', src:'Title and abstract'}]);
+MU('m-cereb', [{status:'listed', pmid:41933071, year:2026, au:'Ren X', jr:'Mol Psychiatry', app:'Cerebellar development', lab:'Huang lab', src:'Title and abstract'}]);
+MU('m-hif', [{status:'listed', pmid:34155378, year:2021, au:'Ortmann BM', jr:'Nat Genet', app:'Hypoxia gene activation', lab:'Nathan lab', src:'Title and abstract'}, {status:'listed', pmid:41941749, year:2026, au:'Ortmann BM', jr:'Cancer Res', app:'Kidney cancer HIF activity', lab:'Nathan lab', src:'Title and abstract'}]);
+MU('m-leuk', [{status:'listed', pmid:40341256, year:2025, au:'Izumi S', jr:'Leukemia', app:'Catalytic domain function', lab:'Hoshii lab', src:'Title and abstract'}]);
+MU('rg-flag', [{status:'verified', pmid:34345025, year:2021, au:'Weerts MJA', jr:'Genet Med', app:'Overexpression in HEK293: western blot, nuclear localization, ASH2 colocalization', lab:'Barakat lab, Erasmus MC', note:'Wild-type construct received from the Skalnik lab.', src:'Full text (project PDF)'}]);
+MU('rg-rnascope', [{status:'verified', pmid:34806773, year:2022, au:'Michurina A', jr:'EMBO J', app:'RNAscope on mouse brain sections', lab:'Fischer lab, DZNE Göttingen', src:'Full text (project PDF)'}]);
+MU('rg-zf', [{status:'verified', pmid:27106595, year:2016, au:'Labonne JD', jr:'Hum Genet', app:'Whole-mount in situ at 48 hpf and 5 dpf', lab:'Kim lab, Augusta University', src:'Full text (project PDF)'}]);
 
 
 // CST 44922: its 10 vendor-listed citations, followed into each paper (30 Oct 2026)
@@ -324,21 +332,15 @@ setAb('a-44922', {vendorCites:10, usesNote:'All 10 papers on CST’s citation li
   {pmid:null, doi:'10.1038/s41556-022-00968-y', url:'https://doi.org/10.1038/s41556-022-00968-y', year:2022, au:'Wei X', jr:'Nat Cell Biol', app:'Not stated', sample:'Not stated', status:'unchecked', lab:'Yu lab, CAMS/PUMC Beijing', src:'Full text paywalled'}
 ]});
 // Proteintech uses came from the vendor's list, not from reading the papers
-AB('a-550051AP').uses.forEach(u => u.status = 'listed');
 AB('a-550051AP').vendorVal = 'Vendor marks it “KD/KO validated” (citing Zhang 2025, EMBO J) and lists 11 publications. Observed bands at 250–260 kDa and 450 kDa (calculated 209 kDa), plus an unidentified band near 70 kDa.';
 AB('a-550051AP').usesNote = '6 of the 11 vendor-listed publications were visible. Applications come from the vendor’s list; the papers themselves have not been checked yet.';
-// Status for every other recorded use
-[...antibodies, ...models, ...reagents].forEach(x => (x.uses || []).forEach(u => {
-  if (u.status) return;
-  u.status = /full text|IMPC/i.test(u.src) ? 'verified' : 'listed';
-}));
-
 // Second pass with web search + CiteAb citation lists (4 Nov 2026)
 const CA = 'CiteAb citation list';
-const PTU = AB('a-550051AP').uses;
-const findU = pmid => PTU.find(u => u.pmid === pmid);
-Object.assign(findU(39639179), {status:'partial', ko:false, note:'Setd1a/b siRNA knockdown in mouse embryos. The text says SETD1B protein was checked to confirm the knockdown (Appendix Figs S1F–H, S6C, S10C), but the readable text names no antibody and the appendix could not be opened. Proteintech flags this citation as KD/KO validated.', src:'Full text (Springer), appendix unreachable'});
-Object.assign(findU(34884975), {status:'unchecked', src:'Proteintech/CiteAb list; mdpi.com refuses automated reading'});
+const PTU = required(AB('a-550051AP').uses, 'a-550051AP uses');
+const byPmid = (uses: Use[], pmid: number) => required(uses.find(u => u.pmid === pmid), String(pmid));
+const findU = (pmid: number) => byPmid(PTU, pmid);
+update(findU(39639179), {status:'partial', ko:false, note:'Setd1a/b siRNA knockdown in mouse embryos. The text says SETD1B protein was checked to confirm the knockdown (Appendix Figs S1F–H, S6C, S10C), but the readable text names no antibody and the appendix could not be opened. Proteintech flags this citation as KD/KO validated.', src:'Full text (Springer), appendix unreachable'});
+update(findU(34884975), {status:'unchecked', src:'Proteintech/CiteAb list; mdpi.com refuses automated reading'});
 PTU.push(
   {pmid:38058815, year:2023, au:'Wang X', jr:'Am J Cancer Res', app:'WB (1:1000)', sample:'Human head and neck cancer cell lines', status:'verified', note:'Listed as “SETD1B (1:1000, Proteintech, 55005-1-AP)”. Also IHC on laryngeal cancer tissue (1:100, catalog number not given). No SETD1B knockdown.', src:'Full text (PMC), checked'},
   {pmid:39832035, year:2025, au:'Bilmez Y', jr:'Biogerontology', app:'IHC', sample:'Mouse testes', status:'listed', src:CA},
@@ -367,12 +369,13 @@ setAb('a-ab113984', {usesNote:'All 4 CiteAb citations listed; 2 opened in full t
   {pmid:30628696, year:2019, au:'Chen D', jr:'Mol Med Rep', app:'IHC (1:500), WB (1:500) per CiteAb', sample:'Human liver cancer', status:'unchecked', src:'Full text blocked'},
   {pmid:30977120, year:2019, au:'Yang P', jr:'Int J Cancer', app:'IHC', sample:'Human liver tumors', status:'listed', src:CA}
 ]});
-const joun = AB('a-44922').uses.find(u => u.pmid === 41397959);
+const cstU = required(AB('a-44922').uses, 'a-44922 uses');
+const cu = (pmid: number) => byPmid(cstU, pmid);
+const joun = cu(41397959);
 joun.note = 'The bioRxiv preprint validated the SETD1B knockout by genomic PCR and sequencing and lists no SETD1B antibody. The published version adds an immunoblot (Fig. 4i), but its methods could not be read.';
 
-const cstU = AB('a-44922').uses, cu = pmid => cstU.find(u => u.pmid === pmid);
-Object.assign(cu(36759609), {note:'SET1B was depleted with a dTAG degron and the loss shown by western blot (Fig. 1e/f). The SET1B antibody is listed only in Supplementary Table 2, which could not be read; no anti-tag antibody is named.', src:'Full text (nature.com PDF), supplement unreachable'});
-Object.assign(cu(38889007), {status:'partial', app:'WB of RNA pull-down', note:'Preprint Fig. 5E: SET1B blotted after an RNA pull-down (not pulled down). The antibody is not named in the preprint; the published key resources table was not reachable.', src:'bioRxiv preprint; published methods unreachable'});
+update(cu(36759609), {note:'SET1B was depleted with a dTAG degron and the loss shown by western blot (Fig. 1e/f). The SET1B antibody is listed only in Supplementary Table 2, which could not be read; no anti-tag antibody is named.', src:'Full text (nature.com PDF), supplement unreachable'});
+update(cu(38889007), {status:'partial', app:'WB of RNA pull-down', note:'Preprint Fig. 5E: SET1B blotted after an RNA pull-down (not pulled down). The antibody is not named in the preprint; the published key resources table was not reachable.', src:'bioRxiv preprint; published methods unreachable'});
 cu(36635503).src = 'Full text (Peter Mac author manuscript), checked';
 
 /* ---------- Reagents and cell lines mined from cancer-biology papers (4 Nov 2026) ----------
@@ -452,7 +455,7 @@ models.push(
     note:'Strain T031025. Note this is a Cas9-<strong>KO</strong>, not a conditional allele \u2014 their conditional strains are labelled Cas9-CKO. Since constitutive Setd1b loss is embryonic lethal (E10.5\u2013E11.5), a straight knockout is useful for embryonic work or for breeding heterozygotes, not for adult tissue studies. The link is the public strategy sheet; no stable product page was found. No published use.'}
 );
 
-const RCLASS = {'rg-flag':'expr','rg-dtag':'expr','rg-shsetd1b':'rnai','rg-si-dharmacon':'rnai','rg-si-lindner':'rnai','rg-si-ortmann':'rnai','rg-si-ss':'rnai','rg-si-stealth':'rnai','rg-px458':'crispr','rg-crispra-origene':'crispr','rg-lysate-accegen':'other','rg-qpcr-labonne':'qpcr','rg-qpcr-biorad-probe':'qpcr','rg-qpcr-biorad-sybr':'qpcr','rg-rnascope':'insitu','rg-zf':'insitu'};
+const RCLASS: Record<string, ReagentClass> = {'rg-flag':'expr','rg-dtag':'expr','rg-shsetd1b':'rnai','rg-si-dharmacon':'rnai','rg-si-lindner':'rnai','rg-si-ortmann':'rnai','rg-si-ss':'rnai','rg-si-stealth':'rnai','rg-px458':'crispr','rg-crispra-origene':'crispr','rg-lysate-accegen':'other','rg-qpcr-labonne':'qpcr','rg-qpcr-biorad-probe':'qpcr','rg-qpcr-biorad-sybr':'qpcr','rg-rnascope':'insitu','rg-zf':'insitu'};
 reagents.forEach(r => r.rclass = RCLASS[r.id] || 'other');
 
 /* ---------- Deeper dive on limited-evidence antibodies (6 Nov 2026): CiteAb citation lists + full-text checks ---------- */
@@ -478,7 +481,7 @@ setAb('a-NBP128684', {uses:[
 ], usesNote:'1 CiteAb citation (application not stated).'});
 
 // Higgs 2018: a DNA-repair paper, but its SETD1A/SETD1B divergence and the SETD1B–BOD1 pairing are core mechanism findings (Derek, 12 Nov 2026)
-papers.push(Object.assign(
+papers.push(update(
   P(29937342,2018,'Higgs MR','Histone Methylation by SETD1A Protects Nascent DNA through the Nucleosome Chaperone Activity of FANCD2.','Mol Cell','biology',['mechanism'],{
     species:['Human'], kind:'Cell study',
     inst:'Institute of Cancer and Genomic Sciences, University of Birmingham, UK',
@@ -489,7 +492,7 @@ papers.push(Object.assign(
   {authors:['Higgs MR','Sato K','Reynolds JJ','Begum S','Bayley R','Goula A','Vernet A','Paquin KL','Skalnik DG','Kobayashi W','Takata M','Howlett NG','Kurumizaka H','Kimura H','Stewart GS']}));
 
 // Smits 2025: Erasmus MC review of routine EpiSign testing; SETD1B named twice in the Results (Derek supplied the PDF, 29 Nov 2026)
-papers.push(Object.assign(
+papers.push(update(
   P(40730689,2025,'Smits DJ','Clinical utility of DNA-methylation signatures in routine diagnostics for neurodevelopmental disorders.','Eur J Hum Genet','cohort',['clinical'],{
     kind:'Methylation testing cohort',
     doi:'10.1038/s41431-025-01919-5',
@@ -504,10 +507,10 @@ papers.push(Object.assign(
 
 const GROUPS = {disorder:'SETD1B patients', cohort:'Multi-gene studies', biology:'Core biology'};
 // Reference-only stubs: cancer papers cited by reagents but deliberately kept out of the Papers tab
-const citationStubs = [{pmid:32215184, au:'Dafflon C', year:2020, jr:'Oncotarget', url:pm(32215184), authors:['Dafflon C','Tiedt R']},
+const citationStubs: DirectoryData['citationStubs'] = [{pmid:32215184, au:'Dafflon C', year:2020, jr:'Oncotarget', url:pm(32215184), authors:['Dafflon C','Tiedt R']},
  {pmid:32094334, au:'Lindner P', year:2020, jr:'Cell Death Dis', url:pm(32094334), authors:['Lindner P','Schneider-Stock R']},
  {pmid:ESHG_DOI, doi:ESHG_DOI, au:'Shi Y', year:2025, jr:'Eur J Hum Genet, ESHG 2025 abstract C11.02', url:doiUrl(ESHG_DOI), authors:['Shi Y','Deng R','Chopra V','Cornelissen I','International SETD1B study group','Lanko K','Barakat TS']}];
 return {AREAS, COLS, GROUPS, papers, models, datasets, antibodies, reagents, references, services, partners, gaps, citationStubs,
   asOf:'2026-11-29T22:08Z',  // UTC time of the last change to entry data; keep JSON-LD dateModified in step
   uncurated:{cancer:32, other:50, totalPubmed:127}};
-})();
+}

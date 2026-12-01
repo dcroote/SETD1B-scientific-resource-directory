@@ -1,18 +1,12 @@
-// Integrity checks on the directory's data (src/data.js).
+// Integrity checks on the directory's data (src/data.ts).
 // Run with `pnpm test`. These catch mistakes the page would render silently.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import vm from "node:vm";
+import { createDirectoryData } from "../src/data.ts";
+import { createCatalog } from "../src/catalog.ts";
 
-const root = new URL("..", import.meta.url);
-const read = (p) => readFileSync(new URL(p, root), "utf8");
-
-const context = vm.createContext();
-for (const file of ["src/data.js", "src/catalog.js"]) {
-  vm.runInContext(read(file), context, { filename: file });
-}
-const INV = vm.runInContext("INV", context);
+const catalog = createCatalog(createDirectoryData());
 
 const TYPES = new Set([
   "paper",
@@ -33,31 +27,31 @@ const USE_STATUS = new Set([
   "unchecked",
 ]);
 
-// Arrays built from sandbox data belong to another realm, so compare lengths
-// rather than deep-equal against a local [].
-const problems = (label, list) =>
+const problems = (label: string, list: string[]) =>
   assert.equal(list.length, 0, `${label}:\n  ${list.join("\n  ")}`);
 
 test("every entry has a unique id", () => {
-  const seen = new Set();
+  const seen = new Set<string>();
   problems(
     "duplicate ids",
-    INV.all.map((r) => r.id).filter((id) => seen.has(id) || !seen.add(id)),
+    catalog.all.map((r) => r.id).filter((id) => seen.has(id) || !seen.add(id)),
   );
 });
 
 test("every entry has a known type", () => {
   problems(
     "unknown types",
-    INV.all.filter((r) => !TYPES.has(r.type)).map((r) => `${r.id}: ${r.type}`),
+    catalog.all
+      .filter((r) => !TYPES.has(r.type))
+      .map((r) => `${r.id}: ${r.type}`),
   );
 });
 
 test("every entry has at least one research area, all known", () => {
-  const areas = new Set(INV.AREAS.map((a) => a.id));
+  const areas = new Set(catalog.AREAS.map((a) => a.id));
   problems(
     "bad areas",
-    INV.all
+    catalog.all
       .filter(
         (r) =>
           !Array.isArray(r.areas) ||
@@ -69,24 +63,24 @@ test("every entry has at least one research area, all known", () => {
 });
 
 test("every entry sits in a known At a glance column", () => {
-  const cols = new Set(INV.COLS.map((c) => c.id));
+  const cols = new Set(catalog.COLS.map((c) => c.id));
   problems(
     "unknown columns",
-    INV.all.filter((r) => !cols.has(r.col)).map((r) => `${r.id}: ${r.col}`),
+    catalog.all.filter((r) => !cols.has(r.col)).map((r) => `${r.id}: ${r.col}`),
   );
 });
 
 test("the catalog supplies a reference list even for entries without publications", () => {
   problems(
     "entries without a reference list",
-    INV.all.filter((r) => !Array.isArray(r.refs)).map((r) => r.id),
+    catalog.all.filter((r) => !Array.isArray(r.refs)).map((r) => r.id),
   );
 });
 
 test("all records have species metadata for the directory-wide Species filter", () => {
   problems(
     "invalid species",
-    INV.all
+    catalog.all
       .filter(
         (r) =>
           !Array.isArray(r.species) ||
@@ -98,25 +92,34 @@ test("all records have species metadata for the directory-wide Species filter", 
 });
 
 test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
-  const typeOf = (id) => INV.all.find((r) => r.id === id)?.type;
+  const typeOf = (id: string) => catalog.all.find((r) => r.id === id)?.type;
   assert.equal(typeOf("r-registry"), "reference");
   assert.equal(typeOf("d-episig"), "dataset");
   assert.equal(typeOf("r-episig"), undefined);
 });
 
 test("every citation in refs resolves to a publication", () => {
-  problems(
-    "unresolved refs",
-    INV.all.flatMap((r) =>
-      r.refs.filter((p) => !INV.byPmid[p]).map((p) => `${r.id}: ${p}`),
-    ),
-  );
+  for (const entry of catalog.all) {
+    for (const id of entry.refs) {
+      assert.doesNotThrow(
+        () => catalog.citation(id),
+        `${entry.id} cites ${id}`,
+      );
+    }
+  }
+});
+
+test("each paper resolves by every PMID and DOI it supplies", () => {
+  for (const paper of catalog.papers) {
+    if (paper.pmid !== null) assert.equal(catalog.citation(paper.pmid), paper);
+    if (paper.doi) assert.equal(catalog.citation(paper.doi), paper);
+  }
 });
 
 test("every use has a known evidence status", () => {
   problems(
     "bad use status",
-    INV.all.flatMap((r) =>
+    catalog.all.flatMap((r) =>
       (r.uses || [])
         .filter((u) => !USE_STATUS.has(u.status))
         .map((u) => `${r.id}: ${u.status}`),
@@ -128,7 +131,7 @@ test("every use has a known evidence status", () => {
 test("confirm flags are true or a sentence", () => {
   problems(
     "bad confirm",
-    INV.all
+    catalog.all
       .filter((r) => "confirm" in r)
       .filter(
         (r) =>
@@ -142,7 +145,7 @@ test("confirm flags are true or a sentence", () => {
 test("entry links use https", () => {
   problems(
     "non-https links",
-    INV.all
+    catalog.all
       .filter((r) => r.url && !r.url.startsWith("https://"))
       .map((r) => `${r.id}: ${r.url}`),
   );
@@ -150,13 +153,19 @@ test("entry links use https", () => {
 
 // Update both timestamps whenever entry data changes.
 test("asOf matches the JSON-LD dateModified", () => {
-  const asOf = new Date(INV.asOf);
-  assert.ok(!Number.isNaN(asOf.getTime()), `asOf is not a date: ${INV.asOf}`);
-  const m = read("index.html").match(/"dateModified":\s*"([^"]+)"/);
-  assert.ok(m, "index.html has no JSON-LD dateModified");
+  const asOf = new Date(catalog.asOf);
+  assert.ok(
+    !Number.isNaN(asOf.getTime()),
+    `asOf is not a date: ${catalog.asOf}`,
+  );
+  const m = readFileSync(
+    new URL("../index.html", import.meta.url),
+    "utf8",
+  ).match(/"dateModified":\s*"([^"]+)"/);
+  assert.ok(m?.[1], "index.html has no JSON-LD dateModified");
   assert.equal(
     new Date(m[1]).toISOString(),
     asOf.toISOString(),
-    "Update asOf in src/data.js and dateModified in index.html together",
+    "Update asOf in src/data.ts and dateModified in index.html together",
   );
 });

@@ -33,13 +33,13 @@ jobs:
       - name: Format
         run: pnpm format:check
 
-      - name: Lint (JS, CSS, HTML)
+      - name: Lint (TypeScript, CSS, HTML)
         run: pnpm lint
 
       - name: Test the directory
         run: pnpm test
 
-      - name: Build the site
+      - name: Typecheck all sources and build the site
         run: pnpm build
 
       - name: Check Cloudflare deployment configuration
