@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createDirectoryData } from "../src/data.ts";
 import { createCatalog } from "../src/catalog.ts";
+import type { Publication } from "../src/types.ts";
 
 const catalog = createCatalog(createDirectoryData());
 
@@ -120,7 +121,7 @@ test("every use has a known evidence status", () => {
   problems(
     "bad use status",
     catalog.all.flatMap((r) =>
-      (r.uses || [])
+      ("uses" in r ? r.uses : [])
         .filter((u) => !USE_STATUS.has(u.status))
         .map((u) => `${r.id}: ${u.status}`),
     ),
@@ -129,17 +130,15 @@ test("every use has a known evidence status", () => {
 
 // A confirm flag uses the stock sentence or supplies its own.
 test("confirm flags are true or a sentence", () => {
-  problems(
-    "bad confirm",
-    catalog.all
-      .filter((r) => "confirm" in r)
-      .filter(
-        (r) =>
-          r.confirm !== true &&
-          !(typeof r.confirm === "string" && r.confirm.trim().endsWith(".")),
-      )
-      .map((r) => `${r.id}: ${JSON.stringify(r.confirm)}`),
-  );
+  for (const r of catalog.all) {
+    if ("confirm" in r) {
+      assert.ok(
+        r.confirm === true ||
+          (typeof r.confirm === "string" && r.confirm.trim().endsWith(".")),
+        r.id,
+      );
+    }
+  }
 });
 
 test("entry links use https", () => {
@@ -168,4 +167,49 @@ test("asOf matches the JSON-LD dateModified", () => {
     asOf.toISOString(),
     "Update asOf in src/data.ts and dateModified in index.html together",
   );
+});
+test("a reference-only publication resolves by both its PMID and DOI", () => {
+  const data = createDirectoryData();
+  const stub = {
+    pmid: 99000001,
+    doi: "10.5555/test-reference",
+    au: "Test A",
+    authors: ["Test A"],
+    year: 2026,
+    jr: "Test journal",
+    url: "https://example.org/reference",
+  } satisfies Publication;
+  data.citationStubs.push(stub);
+  const catalog = createCatalog(data);
+  assert.equal(catalog.citation(stub.pmid), stub);
+  assert.equal(catalog.citation(stub.doi), stub);
+});
+
+test("an extra identifier supplied by a reference-only entry resolves to the full paper", () => {
+  const data = createDirectoryData();
+  const paper = data.papers.find((p) => p.pmid !== null);
+  assert.ok(paper);
+  delete paper.doi;
+  const doi = "10.5555/test-alternate-identifier";
+  data.citationStubs.push({
+    pmid: paper.pmid,
+    doi,
+    au: "Test A",
+    authors: [],
+    year: 2026,
+    jr: "Test journal",
+    url: "https://example.org/abstract",
+  });
+  const catalog = createCatalog(data);
+  assert.equal(catalog.citation(doi), catalog.citation(paper.pmid));
+});
+
+test("two full papers cannot claim the same publication identifier", () => {
+  const data = createDirectoryData();
+  const paper = data.papers.find((p) => p.pmid !== null);
+  assert.ok(paper);
+  data.papers.push({ ...paper, id: "p-conflicting-fixture" });
+  assert.throws(() => createCatalog(data), {
+    message: "Conflicting publication identifier: " + paper.pmid,
+  });
 });

@@ -1,23 +1,52 @@
-import type { Catalog } from "./catalog.ts";
-import { SPECIES_ORDER } from "./catalog.ts";
-import type { CitationId, Contact, Paper, Resource } from "./types.ts";
+import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
+import { comparisonHtml } from "./comparison.ts";
+import { detailHtml } from "./details.ts";
+import { evaluateEvidence } from "./evidence.ts";
+import {
+  applicationBadges,
+  evidenceChip,
+  ACCESS,
+  TYPE_LABEL,
+  accessFor,
+  esc,
+  titleOf,
+  isReagent,
+  isReview,
+  shortCitation,
+  type DirectoryRow,
+} from "./presentation.ts";
+import { createQuery, searchText, type Query } from "./search.ts";
+import type { Paper, ReagentClass, Resource } from "./types.ts";
 import { element } from "./dom.ts";
 
 type FacetKey = "areas" | "access" | "sp" | "ev" | "rtype";
 const facetKeys: readonly FacetKey[] = ["areas", "access", "sp", "ev", "rtype"];
-type SortKey = "az" | "species" | "year" | "evidence" | "access";
+const reagentClasses = {
+  antibody: "Antibodies",
+  rnai: "Knockdown (RNAi)",
+  crispr: "CRISPR",
+  expr: "Expression constructs",
+  qpcr: "qPCR primers",
+  insitu: "In situ probes",
+  other: "Control lysates",
+} satisfies Record<ReagentClass | "antibody", string>;
+const sortValues = {
+  az: (r: DirectoryRow) => titleOf(r).toLowerCase(),
+  species: (r: DirectoryRow) => r.species.join(", ") || "~",
+  year: (r: DirectoryRow) => r.year ?? 0,
+  access: (r: DirectoryRow) => accessFor(r)?.rank ?? 9,
+  evidence: ({ evidence }: DirectoryRow) =>
+    evidence
+      ? evidence.score * 1000 + evidence.cites + evidence.uses.length * 5
+      : -1,
+};
+type SortKey = keyof typeof sortValues;
 interface Sort {
   key: SortKey;
   dir: "asc" | "desc";
 }
 function isSortKey(value: unknown): value is SortKey {
-  return (
-    value === "az" ||
-    value === "species" ||
-    value === "year" ||
-    value === "evidence" ||
-    value === "access"
-  );
+  return typeof value === "string" && Object.hasOwn(sortValues, value);
 }
 function isSort(value: unknown): value is Sort {
   return (
@@ -33,7 +62,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const window = document.defaultView;
   if (!window) throw new Error("Directory needs a document with a window");
   const { location, history, navigator, MutationObserver } = window;
-  const { AREAS, GROUPS, citation, uncurated, asOf } = catalog;
+  const { AREAS, citation, uncurated, asOf } = catalog;
   const $ = (selector: string) => element(document, selector);
   const query = element(document, "#q", "input");
   const closest = (event: Event, selector: string) => {
@@ -42,16 +71,6 @@ export function startDirectory(catalog: Catalog, document: Document) {
       target instanceof window.Element ? target.closest(selector) : null;
     return control instanceof window.HTMLElement ? control : null;
   };
-  const escapes: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;",
-  };
-  const esc = (s: string | number) =>
-    String(s).replace(/[&<>"']/g, (c) => escapes[c] ?? c);
-  const strip = (s: string | number) => String(s).replace(/<[^>]+>/g, "");
   {
     const t = element(document, "#asof", "time"),
       d = new Date(asOf);
@@ -68,236 +87,55 @@ export function startDirectory(catalog: Catalog, document: Document) {
     mq.addEventListener("change", fit);
     fit();
   }
-  const APPS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"];
-
-  const TYPE_LABEL = {
-    paper: "Paper",
-    model: "Model",
-    dataset: "Dataset",
-    antibody: "Antibody",
-    reagent: "Reagent",
-    reference: "Reference",
-    tool: "Tool",
-    service: "Service",
-    org: "Partner",
-    gap: "Open need",
-  };
-  const ACCESS = [
-    {
-      id: "repository",
-      name: "Order from a repository",
-      pill: "repo",
-      short: "Repository",
-      rank: 0,
-    },
-    {
-      id: "vendor",
-      name: "Buy from a vendor",
-      pill: "vendor",
-      short: "Vendor",
-      rank: 1,
-    },
-    { id: "open", name: "Open online", pill: "open", short: "Open", rank: 2 },
-    {
-      id: "clinician",
-      name: "Ordered by a clinician",
-      pill: "vendor",
-      short: "Via clinician",
-      rank: 3,
-    },
-    {
-      id: "authors",
-      name: "Ask the authors",
-      pill: "authors",
-      short: "Ask authors",
-      rank: 4,
-    },
-  ];
-  const accessOf = (r: Resource) =>
-    r.type === "paper" ? "open" : r.type === "gap" ? null : r.access;
-  const areaShort = (id: string) => AREAS.find((a) => a.id === id)?.short || id;
-  const areaName = (id: string) => AREAS.find((a) => a.id === id)?.name || id;
-  const titleOf = (r: Resource) =>
-    r.type === "paper"
-      ? r.title
-      : r.type === "antibody"
-        ? `${r.brand} anti-${r.target || "SETD1B"} ${r.name}`
-        : strip(r.name);
-  const idOf = (r: Paper) =>
-    r.pmid ? `PMID ${r.pmid}` : `DOI ${esc(r.doi || "")}`;
   const htmlTitle = (r: Resource) =>
     r.type === "model"
       ? r.name
       : r.type === "antibody"
         ? `${esc(r.brand)} anti-${esc(r.target || "SETD1B")} <span class="mono">${esc(r.name)}</span>`
-        : hl(titleOf(r));
-  const isReagent = (r: Resource) =>
-    r.type === "antibody" || r.type === "reagent";
-  const isTool = (r: Resource) => isReagent(r) || r.type === "model";
+        : state.query.highlight(titleOf(r));
   const EVLEVELS = [
     { id: "3", name: "Strong: verified knockout/knockdown or 2+ labs" },
     { id: "2", name: "Verified use in a paper" },
     { id: "1", name: "Reported or cited, not verified" },
     { id: "0", name: "No published use found" },
   ];
-  const STATUS = {
-    verified: { label: "Verified in full text", cls: "st-ok" },
-    partial: { label: "Experiment seen; antibody not named", cls: "st-mid" },
-    listed: { label: "From a citation list; not checked", cls: "st-mid" },
-    unchecked: { label: "Not checked: full text unreachable", cls: "st-no" },
-    abstract: { label: "Conference abstract; no paper", cls: "st-mid" },
-  };
-  const STORDER = {
-    verified: 0,
-    partial: 1,
-    abstract: 2,
-    listed: 2,
-    unchecked: 3,
-  };
-  function computeEvidence(r: Resource) {
-    if (!isTool(r)) return null;
-    const uses = (r.uses || [])
-      .slice()
-      .sort((a, b) => STORDER[a.status] - STORDER[b.status]);
-    const vu = uses.filter((u) => u.status === "verified" && !u.flag);
-    const labs = new Set(
-        vu.map((u) => u.lab).filter((lab): lab is string => Boolean(lab)),
-      ),
-      ko = vu.some((u) => u.ko),
-      cites = r.citeab || 0;
-    let score, label;
-    if (ko) {
-      score = 3;
-      label = "Strongly validated";
-    } else if (labs.size >= 2) {
-      score = 3;
-      label = `Verified use by ${labs.size} labs`;
-    } else if (vu.length) {
-      score = 2;
-      label = vu.length === 1 ? "1 verified use" : `${vu.length} verified uses`;
-    } else if (uses.length) {
-      score = 1;
-      label = uses.every((u) => u.status === "abstract")
-        ? "Abstract only"
-        : "Reported only";
-    } else if (cites) {
-      score = 1;
-      label = "Cited, unchecked";
-    } else {
-      score = 0;
-      label = "No published use";
-    }
-    return { score, label, uses, vu, labs, ko, cites };
-  }
-  function evChip(r: Row, withCites = true) {
-    const e = r.evidence;
-    if (!e) return "";
-    const extra =
-      withCites && e.cites
-        ? `<span class="evn">${e.vu.length ? e.vu.length + "/" + e.cites + " verified" : e.cites + " citations"}</span>`
-        : "";
-    return `<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(e.label)}</span>${extra}</span>`;
-  }
-  const appTokens = (s: string | undefined) =>
-    String(s || "")
-      .replace(/-seq/g, "")
-      .split(/[^A-Za-z]+/)
-      .filter(Boolean);
-  function appBadges(r: Resource) {
-    if (r.type !== "antibody") return "";
-    const uses = r.uses || [];
-    const hit = (a: string, want: boolean) =>
-      uses.some(
-        (u) =>
-          (want ? u.status === "verified" : u.status !== "verified") &&
-          !u.flag &&
-          appTokens(u.app).includes(a),
-      );
-    const ver = APPS.filter((a) => hit(a, true)),
-      rep = APPS.filter((a) => !ver.includes(a) && hit(a, false));
-    if (!ver.length && !rep.length) return "";
-    return `<span class="apps">${ver.map((a) => `<span class="app ok" title="Published use in a paper: ${a}">${a}</span>`).join("")}${rep.map((a) => `<span class="app" title="Reported, not verified: ${a}">${a}</span>`).join("")}</span>`;
-  }
-  type Row = Resource & {
-    evidence: ReturnType<typeof computeEvidence>;
-    searchText: string;
-  };
   const SPECIES = [...new Set(catalog.all.flatMap((r) => r.species))]
     .sort((a, b) => SPECIES_ORDER.indexOf(a) - SPECIES_ORDER.indexOf(b))
     .map((x) => ({ id: x, name: x }));
-  const isReview = (r: Resource) => r.type === "paper" && r.kind === "Review";
   const spNote = (r: Resource) =>
     r.type === "antibody" ? "reactivity" : isReview(r) ? "covered" : "";
   const speciesCell = (r: Resource) =>
     !r.species.length
       ? ""
       : `<span class="spl">${r.species.map(esc).join(", ")}</span>${spNote(r) ? `<span class="spn">${spNote(r)}</span>` : ""}`;
-  const all: Row[] = catalog.all.map((r) => ({
+  const all: DirectoryRow[] = catalog.all.map((r) => ({
     ...r,
-    evidence: computeEvidence(r),
-    searchText: [
-      r.species.join(" "),
-      titleOf(r),
-      r.plain,
-      r.au,
-      r.doi,
-      r.inst,
-      r.nrep,
-      r.data,
-      r.notes,
-      r.holder,
-      r.target,
-      r.usedIn,
-      r.citedBy,
-      (r.variants || []).join(" "),
-      (r.contacts || []).flat().join(" "),
-      (r.authors || []).join(" "),
-      r.refs.map((p) => citation(p).authors.join(" ")).join(" "),
-      r.jr,
-      r.pmid,
-      r.year,
-      r.what,
-      r.where,
-      r.brand,
-      r.apps,
-      r.react,
-      r.kind,
-      r.alias,
-      r.note,
-      r.areas.map(areaName).join(" "),
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase(),
+    evidence: evaluateEvidence(r),
+    searchText: searchText(r, catalog),
   }));
+  const byId = new Map(all.map((row) => [row.id, row]));
+  const picked = new Map<string, DirectoryRow>();
 
-  const RTYPES = [
-    { id: "antibody", name: "Antibodies" },
-    { id: "rnai", name: "Knockdown (RNAi)" },
-    { id: "crispr", name: "CRISPR" },
-    { id: "expr", name: "Expression constructs" },
-    { id: "qpcr", name: "qPCR primers" },
-    { id: "insitu", name: "In situ probes" },
-    { id: "other", name: "Control lysates" },
-  ];
   interface Tab {
     id: string;
     name: string;
-    rows: Row[];
+    rows: DirectoryRow[];
     facets: FacetKey[];
   }
   const FACETS: Record<
     FacetKey,
     {
       options: readonly { id: string; name: string }[];
-      values: (r: Row) => string[];
+      values: (r: DirectoryRow) => string[];
     }
   > = {
     areas: { options: AREAS, values: (r) => r.areas },
     access: {
       options: ACCESS,
-      values: (r) =>
-        [accessOf(r)].filter((value) => value !== null && value !== undefined),
+      values: (r) => {
+        const access = accessFor(r);
+        return access ? [access.id] : [];
+      },
     },
     sp: { options: SPECIES, values: (r) => r.species },
     ev: {
@@ -305,12 +143,23 @@ export function startDirectory(catalog: Catalog, document: Document) {
       values: (r) => (r.evidence ? [String(r.evidence.score)] : []),
     },
     rtype: {
-      options: RTYPES,
-      values: (r) => (isReagent(r) ? [r.rclass || r.type] : []),
+      options: Object.entries(reagentClasses).map(([id, name]) => ({
+        id,
+        name,
+      })),
+      values: (r) =>
+        r.type === "antibody"
+          ? ["antibody"]
+          : r.type === "reagent"
+            ? [r.rclass]
+            : [],
     },
   };
   // A filter applies when every row has a value and at least one choice narrows the tab.
-  function facetApplies(rows: Row[], valuesOf: (r: Row) => string[]) {
+  function facetApplies(
+    rows: DirectoryRow[],
+    valuesOf: (r: DirectoryRow) => string[],
+  ) {
     const valuesByRow = rows.map(valuesOf);
     if (valuesByRow.some((values) => !values.length)) return false;
     const choices = new Set(valuesByRow.flat());
@@ -321,7 +170,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const tabDefinitions: {
     id: string;
     name: string;
-    matches?: (r: Row) => boolean;
+    matches?: (r: DirectoryRow) => boolean;
   }[] = [
     { id: "all", name: "All", matches: () => true },
     { id: "paper", name: "Papers" },
@@ -338,7 +187,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     { id: "gap", name: "Open needs" },
   ];
   const TABS: Tab[] = tabDefinitions.map(
-    ({ id, name, matches = (r: Row) => r.type === id }) => {
+    ({ id, name, matches = (r: DirectoryRow) => r.type === id }) => {
       const rows = all.filter(matches);
       const facets = facetKeys.filter((key) =>
         facetApplies(rows, FACETS[key].values),
@@ -350,15 +199,12 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const initialTab = TABS[0];
   if (!initialTab) throw new Error("No directory tabs");
   const state: {
-    q: string;
-    terms: string[];
+    query: Query;
     tab: Tab;
     filters: Record<FacetKey, Set<string>>;
     sort: Sort;
-    pick: string[];
   } = {
-    q: "",
-    terms: [],
+    query: createQuery(""),
     tab: initialTab,
     filters: {
       areas: new Set(),
@@ -368,7 +214,6 @@ export function startDirectory(catalog: Catalog, document: Document) {
       rtype: new Set(),
     },
     sort: { key: "year", dir: "desc" },
-    pick: [],
   };
   try {
     const s: unknown = JSON.parse(
@@ -397,7 +242,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     );
     return tab.rows.filter(
       (r) =>
-        state.terms.every((term) => r.searchText.includes(term)) &&
+        state.query.matches(r.searchText) &&
         active.every((key) =>
           FACETS[key].values(r).some((value) => state.filters[key].has(value)),
         ),
@@ -406,51 +251,27 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function clearFacets() {
     for (const selected of Object.values(state.filters)) selected.clear();
   }
-  function hl(text: string) {
-    const t = esc(text);
-    if (!state.q) return t;
-    const terms = state.q
-      .split(/\s+/)
-      .filter((x) => x.length > 1)
-      .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    return terms.length
-      ? t.replace(
-          new RegExp("(" + terms.join("|") + ")", "gi"),
-          "<mark>$1</mark>",
-        )
-      : t;
-  }
-
-  const qTerms = () =>
-    state.q
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((x) => x.length > 1);
   function authorLine(r: Paper) {
     const a = r.authors;
     if (!a.length) return esc(r.au);
     let out =
       a.length <= 3
-        ? hl(a.join(", "))
-        : `${hl(a[0] ?? r.au)}, …, ${hl(a.at(-1) ?? r.au)} <span class="mono">(${a.length} authors)</span>`;
-    const t = qTerms();
-    if (t.length && a.length > 3) {
-      const extra = a
-        .slice(1, -1)
-        .filter((n) => t.some((x) => n.toLowerCase().includes(x)));
+        ? state.query.highlight(a.join(", "))
+        : `${state.query.highlight(a[0] ?? r.au)}, …, ${state.query.highlight(a.at(-1) ?? r.au)} <span class="mono">(${a.length} authors)</span>`;
+    if (a.length > 3) {
+      const extra = a.slice(1, -1).filter(state.query.matchesName);
       if (extra.length)
-        out += ` · also ${extra.slice(0, 3).map(hl).join(", ")}`;
+        out += ` · also ${extra.slice(0, 3).map(state.query.highlight).join(", ")}`;
     }
     return out;
   }
   function refAuthorHit(r: Resource) {
-    const t = qTerms();
-    if (!t.length || !r.refs.length) return "";
+    if (!state.query.text || !r.refs.length) return "";
     const names = [
       ...new Set(r.refs.flatMap((p) => citation(p).authors)),
-    ].filter((n) => t.some((x) => n.toLowerCase().includes(x)));
+    ].filter(state.query.matchesName);
     return names.length
-      ? ` · author match: ${names.slice(0, 3).map(hl).join(", ")}`
+      ? ` · author match: ${names.slice(0, 3).map(state.query.highlight).join(", ")}`
       : "";
   }
 
@@ -476,15 +297,11 @@ export function startDirectory(catalog: Catalog, document: Document) {
       })
       .join("");
   }
-  function shortCitation(id: CitationId) {
-    const { au, year } = citation(id);
-    return esc(au.split(" ", 1)[0] ?? au) + " " + year;
-  }
-  function metaOf(r: Row) {
+  function metaOf(r: DirectoryRow) {
     if (r.type === "paper")
-      return `${authorLine(r)} · <i>${esc(r.jr)}</i> · <span class="mono">${idOf(r)}</span>${r.lang ? " · in " + r.lang : ""}${r.nrep ? " · " + hl(r.nrep) : ""}`;
+      return `${authorLine(r)} · <i>${esc(r.jr)}</i> · <span class="mono">${r.pmid === null ? "DOI " + esc(r.doi) : "PMID " + r.pmid}</span>${r.lang ? " · in " + r.lang : ""}${r.nrep ? " · " + state.query.highlight(r.nrep) : ""}`;
     if (r.type === "model")
-      return `${esc(r.what)}${r.refs.length ? " · described in " + r.refs.map(shortCitation).join(", ") : ""}${refAuthorHit(r)}`;
+      return `${esc(r.what)}${r.refs.length ? " · described in " + r.refs.map(citation).map(shortCitation).join(", ") : ""}${refAuthorHit(r)}`;
     if (r.type === "antibody")
       return [
         r.target ? "Histone mark" : esc(r.host),
@@ -500,34 +317,22 @@ export function startDirectory(catalog: Catalog, document: Document) {
       r.type === "service" ||
       r.type === "tool"
     )
-      return hl(r.what || "");
+      return state.query.highlight(r.what || "");
     return esc(r.what || "");
   }
   function accessCell(r: Resource) {
-    const A = ACCESS.find((x) => x.id === accessOf(r));
+    const A = accessFor(r);
     let out = A ? `<span class="pill ${A.pill}">${A.short}</span>` : "";
-    if (r.confirm) out += '<span class="pill confirm">Confirm</span>';
-    if (r.alias)
+    if (r.type === "model" && r.confirm)
+      out += '<span class="pill confirm">Confirm</span>';
+    if (r.type === "paper" && r.alias)
       out += `<span class="pill confirm mono" title="Indexed under the older gene name">${r.alias}</span>`;
     return `<span class="stack">${out}</span>`;
   }
-  function sorted(rows: Row[]) {
+  function sorted(rows: DirectoryRow[]) {
     const { key, dir } = state.sort,
       k = dir === "asc" ? 1 : -1;
-    const v = (r: Row) =>
-      key === "species"
-        ? r.species.join(", ") || "~"
-        : key === "evidence"
-          ? r.evidence
-            ? r.evidence.score * 1000 +
-              r.evidence.cites +
-              r.evidence.uses.length * 5
-            : -1
-          : key === "year"
-            ? r.year || 0
-            : key === "access"
-              ? (ACCESS.find((x) => x.id === accessOf(r)) || { rank: 9 }).rank
-              : titleOf(r).toLowerCase();
+    const v = sortValues[key];
     return rows.sort((a, b) => {
       const x = v(a),
         y = v(b);
@@ -559,15 +364,15 @@ export function startDirectory(catalog: Catalog, document: Document) {
     $("#rows").innerHTML = rows.length
       ? rows
           .map((r) => {
-            const picked = state.pick.includes(r.id),
-              full = state.pick.length >= 4 && !picked;
-            return `<tr class="${picked ? "picked" : ""}">
-      <td class="ck"><input type="checkbox" id="ck-${r.id}" data-pick="${r.id}" ${picked ? "checked" : ""} ${full ? "disabled" : ""} aria-label="Add to comparison: ${esc(titleOf(r).slice(0, 80))}"></td>
-      <td><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}${r.kind ? " · " + esc(r.kind) : ""}</span><br><button type="button" class="ttl" data-open="${r.id}" aria-haspopup="dialog">${htmlTitle(r)}</button><span class="meta">${metaOf(r)}</span></td>
+            const selected = picked.has(r.id),
+              full = picked.size >= 4 && !selected;
+            return `<tr class="${selected ? "picked" : ""}">
+      <td class="ck"><input type="checkbox" id="ck-${r.id}" data-pick="${r.id}" ${selected ? "checked" : ""} ${full ? "disabled" : ""} aria-label="Add to comparison: ${esc(titleOf(r).slice(0, 80))}"></td>
+      <td><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}${r.type === "paper" && r.kind ? " · " + esc(r.kind) : ""}</span><br><button type="button" class="ttl" data-open="${r.id}" aria-haspopup="dialog">${htmlTitle(r)}</button><span class="meta">${metaOf(r)}</span></td>
       <td class="spc">${speciesCell(r)}</td>
-      <td><span class="areas">${r.areas.map((a) => `<span class="chip">${areaShort(a)}</span>`).join("")}</span></td>
+      <td><span class="areas">${r.areas.map((a) => `<span class="chip">${catalog.area(a).short}</span>`).join("")}</span></td>
       <td class="yr">${r.year || ""}</td>
-      <td class="evcell">${evChip(r)}${appBadges(r)}</td>
+      <td class="evcell">${r.evidence ? evidenceChip(r.evidence) + applicationBadges(r.evidence) : ""}</td>
       <td>${accessCell(r)}</td></tr>`;
           })
           .join("")
@@ -577,7 +382,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }
   function renderChips() {
     const chips = [...state.filters.areas].map((a) => ({
-      label: areaName(a),
+      label: catalog.area(a).name,
       k: "area",
       v: a,
     }));
@@ -591,22 +396,16 @@ export function startDirectory(catalog: Catalog, document: Document) {
       (selected) => selected.size,
     );
     $("#sh-clear").hidden = !hasFilters;
-    $("#clear").hidden = !state.q && !hasFilters;
-  }
-  function pickedResource(id: string): Row {
-    const resource = all.find((r) => r.id === id);
-    if (!resource) throw new Error("Unknown comparison resource: " + id);
-    return resource;
+    $("#clear").hidden = !state.query.text && !hasFilters;
   }
   function renderTray() {
-    const n = state.pick.length;
+    const n = picked.size;
     $("#tray").hidden = !n;
     $("#tray-txt").textContent =
       n < 2 ? "Tick one more to compare" : `${n} of 4 selected`;
-    $("#picks").innerHTML = state.pick
-      .map((id) => {
-        const r = pickedResource(id);
-        return `<span class="pick"><span>${esc(titleOf(r))}</span><button type="button" data-unpick="${id}" aria-label="Remove ${esc(titleOf(r).slice(0, 60))} from comparison">×</button></span>`;
+    $("#picks").innerHTML = [...picked.values()]
+      .map((r) => {
+        return `<span class="pick"><span>${esc(titleOf(r))}</span><button type="button" data-unpick="${r.id}" aria-label="Remove ${esc(titleOf(r).slice(0, 60))} from comparison">×</button></span>`;
       })
       .join("");
     element(document, "#tray-go", "button").disabled = n < 2;
@@ -626,37 +425,6 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }
 
   /* ---------- detail + compare ---------- */
-  function related(r: Row) {
-    const refs = new Set(
-      r.type === "paper" ? [r.pmid, r.doi].filter(Boolean) : r.refs,
-    );
-    const linked = all.filter(
-      (x) =>
-        x !== r &&
-        ((x.type === "paper" &&
-          (refs.has(x.pmid) || (x.doi && refs.has(x.doi)))) ||
-          x.refs.some((p) => refs.has(p))),
-    );
-    const same = all.filter(
-      (x) =>
-        x !== r &&
-        !linked.includes(x) &&
-        x.type !== "paper" &&
-        x.areas.some((a) => r.areas.includes(a)),
-    );
-    return { linked, same: same.slice(0, 6) };
-  }
-  const relList = (items: Row[]) =>
-    `<ul>${items.map((x) => `<li><button type="button" data-open="${x.id}"><span class="typelabel t-${x.type}">${TYPE_LABEL[x.type]}</span><span class="rt">${x.type === "model" ? x.name : esc(titleOf(x))}</span></button></li>`).join("")}</ul>`;
-  function fullAuthors(r: Paper) {
-    const a = r.authors;
-    if (!a.length) return "No authors listed";
-    if (a.length <= 12) return a.map(hl).join(", ");
-    return `${a.slice(0, 8).map(hl).join(", ")}, … ${hl(a.at(-1) ?? "")}<details class="more"><summary>Show all ${a.length} authors</summary><p>${a.map(hl).join(", ")}</p></details>`;
-  }
-  function contactList(cs: Contact[]) {
-    return `<span class="contacts">${cs.map(([n, e]) => `<span class="contact"><span>${esc(n)}</span> <span class="mono email">${esc(e)}</span><button type="button" class="copy" data-copy="${esc(e)}" aria-label="Copy ${esc(e)}">Copy</button></span>`).join("")}</span>`;
-  }
   /* The drawer is a modal dialog: everything behind it is made inert while it is open. */
   let lastFocus: HTMLElement | null = null;
   let openId: string | null = null;
@@ -679,315 +447,25 @@ export function startDirectory(catalog: Catalog, document: Document) {
     $("#d-body").scrollTop = 0;
     $("#d-close").focus();
   }
-  function detailFacts(r: Row) {
-    const facts: [label: string, value: string | number][] = [];
-    if (r.type === "paper") {
-      const lastAuthor = r.authors.at(-1);
-      facts.push(
-        ["Authors", fullAuthors(r)],
-        [
-          "Last author",
-          r.authors.length > 1 && lastAuthor ? hl(lastAuthor) : "—",
-        ],
-        ["Journal", `<i>${esc(r.jr)}</i>`],
-        ["Year", r.year],
-        [
-          r.pmid === null ? "DOI" : "PMID",
-          `<span class="mono">${esc(r.pmid ?? r.doi)}</span>`,
-        ],
-        ["Study type", esc(r.kind || GROUPS[r.group])],
-      );
-      if (r.nrep) facts.push(["Individuals reported", hl(r.nrep)]);
-      if (r.inst) facts.push(["Institution", esc(r.inst)]);
-      if (r.contacts)
-        facts.push(["Corresponding author", contactList(r.contacts)]);
-      if (r.variants)
-        facts.push([
-          "Variants as published",
-          `<ul class="vlist">${r.variants.map((v) => `<li>${hl(v)}</li>`).join("")}</ul>`,
-        ]);
-      if (r.data) facts.push(["Data availability", hl(r.data)]);
-      if (r.notes) facts.push(["Notes", hl(r.notes)]);
-      if (r.citedBy) facts.push(["Found via", "Cited in " + esc(r.citedBy)]);
-      if (r.lang) facts.push(["Language", r.lang]);
-      if (r.alias)
-        facts.push([
-          "Indexed as",
-          `<span class="mono">${r.alias}</span> (older gene name)`,
-        ]);
-      if (r.species.length)
-        facts.push([
-          isReview(r) ? "Species covered" : "Species studied",
-          r.species.map(esc).join(", "),
-        ]);
-      facts.push([
-        "Curation",
-        r.fulltext === true
-          ? "Full text reviewed"
-          : r.fulltext === "partial"
-            ? "Full text partly readable"
-            : "Title and abstract only",
-      ]);
-    } else if (r.type === "model") {
-      facts.push(["What it is", esc(r.what)], ["Organism", esc(r.organism)]);
-      if (r.refs.length) {
-        const authors = r.refs
-          .flatMap((id) => citation(id).authors.slice(-1))
-          .filter(Boolean);
-        facts.push([
-          "Senior authors",
-          [...new Set(authors)].map(hl).join(", "),
-        ]);
-      }
-      if (r.access === "repository")
-        facts.push(["Allele", `<span class="mono">${esc(r.plain)}</span>`]);
-      if (r.holder) facts.push(["Held by", esc(r.holder)]);
-      if (r.note) facts.push(["Notes", hl(r.note)]);
-    } else if (r.type === "antibody") {
-      facts.push(
-        ["Catalog no.", `<span class="mono">${esc(r.name)}</span>`],
-        ["Brand", esc(r.brand)],
-        ["Host", esc(r.host)],
-        [
-          "Applications",
-          esc(r.apps) + ' <span class="muted">(listed by vendor)</span>',
-        ],
-        ["Reacts with", esc(r.react)],
-      );
-      if (r.target) facts.push(["Target", esc(r.target)]);
-      if (r.usedIn) facts.push(["Used in", esc(r.usedIn)]);
-    } else if (r.type === "reference") {
-      facts.push(["What it holds", esc(r.what)]);
-      if (r.where) facts.push(["Hosted by", esc(r.where)]);
-      if (r.note) facts.push(["Notes", hl(r.note)]);
-    } else if (r.type !== "gap") {
-      facts.push(["What it is", hl(r.what)]);
-      if (r.where) facts.push(["Where", esc(r.where)]);
-      if (r.contacts) facts.push(["Contact", contactList(r.contacts)]);
-      if (r.note) facts.push(["Notes", hl(r.note)]);
-    }
-    if (r.areas.length)
-      facts.push([
-        "Research area",
-        r.areas
-          .map((a) => `<span class="chip">${areaShort(a)}</span>`)
-          .join(" "),
-      ]);
-    return facts;
-  }
   function openItem(id: string) {
-    const r = all.find((x) => x.id === id);
+    const r = byId.get(id);
     if (!r) return;
     openId = id;
-    const A = ACCESS.find((x) => x.id === accessOf(r));
     $("#d-type").innerHTML =
       `<span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span>`;
-    const facts = detailFacts(r);
-    let get;
-    if (r.type === "gap")
-      get = `<div class="gapnote"><strong>Open need.</strong> ${esc(r.what)}</div>${r.url ? `<a class="btn" href="${r.url}" target="_blank" rel="noopener">${esc(r.urlLabel || "See the empty search")}</a>` : ""}`;
-    else if (r.type === "service" && r.contacts)
-      get = `<div class="getit"><span class="eyebrow">How to reach them</span>${contactList(r.contacts)}<a class="btn" href="${r.url}" target="_blank" rel="noopener">Read the source</a></div>`;
-    else if (r.type === "paper" && !r.pmid)
-      get = `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Not indexed in PubMed. Open it by DOI.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open by DOI</a></div>`;
-    else if (r.type === "paper")
-      get = `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Abstract on PubMed; full-text access depends on the journal.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open on PubMed</a></div>`;
-    else if (r.access === "authors")
-      get = `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Not deposited in a repository. Contact the corresponding author of:</span>${r.refs.map((p) => `<a href="${citation(p).url}" target="_blank" rel="noopener">${esc(citation(p).au)} ${citation(p).year}, <i>${esc(citation(p).jr)}</i></a>`).join("")}${r.confirm ? `<span class="note-sm">${esc(r.confirm === true ? "Model type still to be confirmed from the paper’s methods." : r.confirm)}</span>` : ""}${r.caveat ? `<span class="note-sm">${esc(r.caveat)}</span>` : ""}</div>`;
-    else
-      get = `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${A ? A.name + ": " : ""}${esc(r.where || "")}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${esc(r.where || "source")}</a></div>`;
-    const rel = related(r),
-      picked = state.pick.includes(r.id);
-    let evhtml = "";
-    const e = r.evidence;
-    if (e) {
-      const rows = e.uses
-        .map(
-          (u) =>
-            `<tr><td>${u.pmid ? `<a href="https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>` : u.url ? `<a href="${u.url}" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>` : esc(u.au)}<br><i>${esc(u.jr)}</i><br><span class="st ${STATUS[u.status].cls}">${STATUS[u.status].label}</span></td><td>${esc(u.app)}${u.sample ? `<br><span class="src">${esc(u.sample)}</span>` : ""}${u.ko ? `<br><span class="ko">${u.status === "verified" ? "Knockdown/knockout confirmed with this antibody" : "Knockdown/knockout validation claimed by vendor"}</span>` : ""}${u.note ? `<br><span class="src">${esc(u.note)}</span>` : ""}${u.flag ? `<span class="warn">⚠ ${esc(u.flag)}</span>` : ""}</td><td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td></tr>`,
-        )
-        .join("");
-      const counts = [
-        r.citeab !== undefined
-          ? `CiteAb: <strong>${r.citeab}</strong> citation${r.citeab === 1 ? "" : "s"}${r.citedApps ? ` (applications cited: ${esc(r.citedApps)})` : ""}`
-          : "",
-        r.vendorCites
-          ? `Vendor lists <strong>${r.vendorCites}</strong> publications`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const why =
-        e.score === 3
-          ? e.ko
-            ? "A paper\u2019s full text confirms this item was used to show loss of SETD1B in knockdown or knockout material."
-            : `Full texts confirm use by ${e.labs.size} separate labs: ${[...e.labs].map(esc).join("; ")}.`
-          : e.score === 2
-            ? "A paper\u2019s full text confirms it was used. No knockdown/knockout validation or second lab confirmed yet."
-            : e.score === 1
-              ? e.uses.length
-                ? e.uses.every((u) => u.status === "abstract")
-                  ? "Described in a conference abstract only. No peer-reviewed paper has been published, so nothing here has been checked against a full text."
-                  : "Publications are listed for it, but none has been confirmed in a paper\u2019s full text yet."
-                : "Citation databases count publications naming this product, but how it was used has not been checked."
-              : "No publication using this item was found in the 21 full-text SETD1B papers, the vendor\u2019s citation list or CiteAb.";
-      evhtml = `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evChip(r, false)}${appBadges(r)}</div><p>${why}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${r.usesNote ? `<p class="src muted">${esc(r.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}${r.citeab ? `<a href="${r.url && r.url.includes("citeab") ? r.url : "https://www.citeab.com/antibodies/search?q=SETD1B"}" target="_blank" rel="noopener">See citations on CiteAb</a>` : ""}</section>`;
-    }
-    $("#d-body").innerHTML =
-      `<h2 id="d-title">${r.type === "model" ? r.name : esc(titleOf(r))}</h2>${get}${evhtml}
-    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-    <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
-    ${rel.linked.length ? `<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}
-    ${rel.same.length ? `<div class="related"><h3>Other resources in this area</h3>${relList(rel.same)}</div>` : ""}`;
+    $("#d-body").innerHTML = detailHtml(
+      r,
+      catalog,
+      state.query,
+      picked.has(id),
+    );
     openDrawer(false);
     if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
   }
-  function compareRows(items: Row[]) {
-    const has = (t: Resource["type"]) => items.some((r) => r.type === t);
-    const rows: [string, (r: Row) => string, boolean?][] = [
-      ["Type", (r) => TYPE_LABEL[r.type] + (r.kind ? " · " + esc(r.kind) : "")],
-      [
-        "How to get it",
-        (r) => {
-          const A = ACCESS.find((x) => x.id === accessOf(r));
-          return A ? A.name : "—";
-        },
-      ],
-      ["Research area", (r) => r.areas.map(areaShort).join(", ") || "—"],
-      ["Year", (r) => String(r.year || "—")],
-    ];
-    if (has("paper"))
-      rows.push(
-        [
-          "Authors",
-          (r) =>
-            r.authors && r.authors.length
-              ? r.authors.length > 2
-                ? esc(r.authors[0] ?? "") +
-                  ", …, " +
-                  esc(r.authors.at(-1) ?? "")
-                : esc(r.authors.join(", "))
-              : r.au
-                ? esc(r.au)
-                : "—",
-        ],
-        ["Journal", (r) => (r.jr ? `<i>${esc(r.jr)}</i>` : "—")],
-        ["PMID", (r) => (r.pmid ? `<span class="mono">${r.pmid}</span>` : "—")],
-        ["Individuals reported", (r) => (r.nrep ? esc(r.nrep) : "—")],
-        ["Institution", (r) => (r.inst ? esc(r.inst) : "—")],
-        [
-          "Corresponding author",
-          (r) =>
-            r.contacts ? r.contacts.map((c) => esc(c[0])).join(", ") : "—",
-        ],
-      );
-    if (has("model"))
-      rows.push(
-        ["Organism", (r) => r.organism || "—"],
-        ["What it is", (r) => (r.type === "model" ? esc(r.what) : "—")],
-        [
-          "Described in",
-          (r) => (r.refs.length ? r.refs.map(shortCitation).join(", ") : "—"),
-        ],
-      );
-    if (items.some((r) => r.species.length))
-      rows.push([
-        "Species",
-        (r) =>
-          r.species.length
-            ? r.species.map(esc).join(", ") +
-              (r.type === "antibody" ? " (reactivity)" : "")
-            : "—",
-      ]);
-    if (items.some(isTool))
-      rows.push(
-        ["Evidence of use", (r) => r.evidence?.label ?? "—"],
-        [
-          "Verified in full text",
-          (r) =>
-            r.evidence
-              ? `${r.evidence.vu.length} of ${r.evidence.uses.length} listed`
-              : "—",
-        ],
-        [
-          "Labs using it",
-          (r) =>
-            r.evidence?.labs.size
-              ? [...r.evidence.labs].map(esc).join("; ")
-              : "—",
-        ],
-      );
-    if (has("antibody")) {
-      rows.push(
-        [
-          "CiteAb citations",
-          (r) =>
-            r.type === "antibody" && r.citeab !== undefined
-              ? String(r.citeab)
-              : "—",
-        ],
-        ["Brand", (r) => (r.brand ? esc(r.brand) : "—")],
-        ["Host", (r) => r.host || "—"],
-        ["Reacts with", (r) => (r.react ? esc(r.react) : "—")],
-      );
-      APPS.forEach((a) =>
-        rows.push([
-          a,
-          (r) => {
-            if (r.type !== "antibody") return "—";
-            const n = (r.uses || []).filter(
-              (u) =>
-                u.status === "verified" &&
-                !u.flag &&
-                appTokens(u.app).includes(a),
-            ).length;
-            if (n) return `Published (${n})`;
-            if (
-              (r.uses || []).some(
-                (u) =>
-                  u.status !== "verified" &&
-                  !u.flag &&
-                  appTokens(u.app).includes(a),
-              )
-            )
-              return "Reported";
-            if (appTokens(r.citedApps).includes(a)) return "Cited";
-            if (appTokens(r.apps).includes(a)) return "Vendor-listed";
-            return "No";
-          },
-          true,
-        ]),
-      );
-    }
-    const hasDetails = (r: Row) =>
-      r.type !== "paper" && r.type !== "model" && r.type !== "antibody";
-    if (items.some(hasDetails))
-      rows.push(["Details", (r) => (hasDetails(r) ? esc(r.what) : "—")]);
-    rows.push([
-      "Source",
-      (r) =>
-        r.url
-          ? `<a href="${r.url}" target="_blank" rel="noopener">Open</a>`
-          : "—",
-    ]);
-    return rows;
-  }
   function openCompare() {
     openId = null;
-    const items = state.pick.map(pickedResource);
-    const rows = compareRows(items)
-      .map(([label, f, yn]) => {
-        const vals = items.map(f),
-          diff = new Set(vals.map(strip)).size > 1;
-        if (vals.every((v) => v === "—")) return "";
-        return `<tr class="${diff ? "diff" : ""}"><th scope="row">${label}</th>${vals.map((v) => `<td class="${yn ? (v.startsWith("Published") ? "yes" : v === "Cited" || v === "Reported" ? "mid" : v === "No" || v === "Vendor-listed" ? "no" : "") : ""}">${yn && v.startsWith("Published") ? "✓ " + v : v}</td>`).join("")}</tr>`;
-      })
-      .join("");
     $("#d-type").innerHTML = '<span class="eyebrow">Compare</span>';
-    $("#d-body").innerHTML =
-      `<h2 id="d-title">Comparing ${items.length} resources</h2>
-    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means a citation list says so but the paper wasn’t checked; <strong>Cited</strong> means CiteAb counts citations for it; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
-    <div class="cmpwrap"><table class="cmp"><thead><tr><th scope="col"><span class="sr">Attribute</span></th>${items.map((r) => `<th scope="col"><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span><br>${r.type === "model" ? r.name : esc(titleOf(r))}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    $("#d-body").innerHTML = comparisonHtml([...picked.values()], catalog);
     openDrawer(true);
   }
   function selectText(el: Element | null) {
@@ -1018,23 +496,21 @@ export function startDirectory(catalog: Catalog, document: Document) {
     openId = null;
   }
   function togglePick(id: string) {
-    const i = state.pick.indexOf(id);
-    if (i >= 0) state.pick.splice(i, 1);
-    else if (state.pick.length < 4) state.pick.push(id);
+    if (!picked.delete(id)) {
+      const resource = byId.get(id);
+      if (!resource || picked.size >= 4) return;
+      picked.set(id, resource);
+    }
     renderTable();
     renderTray();
   }
 
   /* ---------- events ---------- */
   let qTimer: number | undefined;
-  const setQuery = (v: string) => {
-    state.q = v.trim();
-    state.terms = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-  };
   query.addEventListener("input", () => {
     window.clearTimeout(qTimer);
     qTimer = window.setTimeout(() => {
-      setQuery(query.value);
+      state.query = createQuery(query.value);
       render();
     }, 120);
   });
@@ -1094,7 +570,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     (next || $("#count")).focus();
   });
   $("#clear").addEventListener("click", () => {
-    setQuery("");
+    state.query = createQuery("");
     query.value = "";
     clearFacets();
     render();
@@ -1194,12 +670,12 @@ export function startDirectory(catalog: Catalog, document: Document) {
     const t = closest(e, "[data-pick-toggle]");
     if (t?.dataset.pickToggle) {
       const id = t.dataset.pickToggle,
-        was = state.pick.includes(id);
+        was = picked.has(id);
       togglePick(id);
       openItem(id);
       $("#d-body [data-pick-toggle]").focus();
       announce(
-        state.pick.includes(id)
+        picked.has(id)
           ? "Added to comparison"
           : was
             ? "Removed from comparison"
@@ -1212,7 +688,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     if (b?.dataset.unpick) togglePick(b.dataset.unpick);
   });
   $("#tray-clear").addEventListener("click", () => {
-    state.pick = [];
+    picked.clear();
     renderTable();
     renderTray();
   });
@@ -1267,7 +743,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   syncThemeBtn();
   const fromHash = () => {
     const id = location.hash.slice(1);
-    if (id && all.some((r) => r.id === id)) openItem(id);
+    if (id) openItem(id);
   };
   window.addEventListener("hashchange", fromHash);
   render();
