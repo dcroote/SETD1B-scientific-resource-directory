@@ -1,9 +1,7 @@
-// The build sets this to themeStorageKey from content/config.ts. Importing the config here
-// would put all of it in this small script, which runs before the page renders.
-declare const THEME_STORAGE_KEY: string;
+import { THEME_KEY } from "./storage.ts";
 
 try {
-  const theme = localStorage.getItem(THEME_STORAGE_KEY);
+  const theme = localStorage.getItem(THEME_KEY);
   if (theme === "dark" || theme === "light")
     document.documentElement.setAttribute("data-theme", theme);
 } catch {

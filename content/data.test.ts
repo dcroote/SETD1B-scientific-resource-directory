@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCatalog } from "../src/catalog.ts";
-import { createDirectoryData } from "./data/index.ts";
+import { content } from "./index.ts";
 
-const catalog = createCatalog(createDirectoryData());
+const catalog = createCatalog(content);
 
 test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
   const typeOf = (id: string) => catalog.all.find((r) => r.id === id)?.type;

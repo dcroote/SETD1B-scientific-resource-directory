@@ -1,41 +1,14 @@
-import type {
-  AREAS,
-  PAPER_GROUPS,
-  REAGENT_CLASSES,
-} from "#content/taxonomy.ts";
+import type { taxonomy } from "#content/taxonomy.ts";
 
 type Doi = `10.${string}`;
 export type CitationId = number | Doi;
-/** A research area as content/taxonomy.ts lists it. */
-export interface AreaDefinition<
-  Id extends string = string,
-  Included extends string = string,
-> {
-  readonly id: Id;
-  readonly name: string;
-  readonly short: string;
-  /** Finer-grained ids curators may use in `areas`, filed under this area. */
-  readonly includes?: readonly Included[];
-}
 // The literal ids in the taxonomy, so TypeScript can check the ids in each record.
-type ListedArea = (typeof AREAS)[number];
-export type Area = ListedArea["id"];
-type IncludedIds<A> = A extends { readonly includes: readonly (infer Id)[] }
-  ? Id
-  : never;
-export type CuratedArea = Area | IncludedIds<ListedArea>;
-export type Column =
-  | "reports"
-  | "studies"
-  | "mouse"
-  | "organisms"
-  | "cells"
-  | "patient"
-  | "reagents"
-  | "data";
-export type PaperGroup = keyof typeof PAPER_GROUPS;
+type ContentTaxonomy = typeof taxonomy;
+export type Area = ContentTaxonomy["areas"][number]["id"];
+export type CuratedArea = Area | keyof ContentTaxonomy["areaAliases"];
+export type PaperGroup = keyof ContentTaxonomy["paperGroups"];
 export type Access = "repository" | "vendor" | "open" | "clinician" | "authors";
-export type ReagentClass = keyof typeof REAGENT_CLASSES;
+export type ReagentClass = keyof ContentTaxonomy["reagentClasses"];
 export type Contact = [name: string, email: string];
 export type UseStatus =
   "verified" | "listed" | "partial" | "unchecked" | "abstract";
@@ -93,7 +66,6 @@ export type Paper = Entry &
   };
 interface Listed extends Entry {
   name: string;
-  col: Column;
   access: Access;
   where: string;
   note?: string;
@@ -158,14 +130,7 @@ export interface Gap extends Entry {
   type: "gap";
   name: string;
   what: string;
-  col: Column;
   urlLabel?: string;
-}
-export interface Partner extends Entry {
-  type: "org";
-  name: string;
-  what: string;
-  url: string;
 }
 export interface DirectoryData {
   papers: Paper[];
@@ -175,7 +140,6 @@ export interface DirectoryData {
   reagents: Reagent[];
   references: (Reference | Service | Tool)[];
   services: Service[];
-  partners: Partner[];
   gaps: Gap[];
   citationStubs: Publication[];
   /** UTC time of the last change to entry data. */
@@ -193,6 +157,44 @@ export interface SiteConfig {
   /** HTML shown below the table about what the directory leaves out. */
   scopeNote: string;
   targetAntibodyLabel: string;
+  /** Brand colors as [light theme, dark theme]. The page's theme-color is `bg`. */
+  palette: Record<BrandColor, readonly [light: string, dark: string]>;
+}
+export type BrandColor =
+  | "bg"
+  | "bg-top"
+  | "bg-bottom"
+  | "surface"
+  | "sunk"
+  | "line"
+  | "ink"
+  | "heading"
+  | "muted"
+  | "accent"
+  | "accent-ink"
+  | "accent-soft"
+  | "mark";
+/** The shape of content/taxonomy.ts. */
+export interface Taxonomy {
+  readonly areas: readonly {
+    readonly id: Area;
+    readonly name: string;
+    readonly short: string;
+  }[];
+  readonly areaAliases: Readonly<Record<string, Area>>;
+  readonly paperGroups: Readonly<
+    Record<PaperGroup, { readonly name: string; readonly clinical: boolean }>
+  >;
+  /** `antibody` is taken: the Reagent type filter lists antibodies under it. */
+  readonly reagentClasses: Readonly<Record<ReagentClass, string>> & {
+    readonly antibody?: never;
+  };
+}
+/** What a content folder's index.ts exports as `content`. */
+export interface Content {
+  site: SiteConfig;
+  taxonomy: Taxonomy;
+  data: DirectoryData;
 }
 export type RawResource =
   | Paper
@@ -206,11 +208,13 @@ export type RawResource =
   | Gap;
 interface CatalogFields {
   areas: Area[];
-  col: Column;
   refs: CitationId[];
   species: string[];
 }
+// Antibodies also name what they detect: their `target`, or else the directory's gene.
 export type Normalized<T extends RawResource> = T extends RawResource
-  ? Omit<T, keyof CatalogFields> & CatalogFields
+  ? Omit<T, keyof CatalogFields> &
+      CatalogFields &
+      (T extends Antibody ? { antigen: string } : unknown)
   : never;
 export type Resource = Normalized<RawResource>;

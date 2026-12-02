@@ -1,6 +1,6 @@
 /* Who this directory is for and what it covers. The build fills the page's title, metadata,
    JSON-LD, header and footer from these values, and the directory uses them in its text.
-   Branding lives beside this file: brand.css (palette), logo.svg and favicon.svg. */
+   The logo and favicon live beside this file: logo.svg and favicon.svg. */
 import type { SiteConfig } from "../src/types.ts";
 
 const gene = "SETD1B";
@@ -8,9 +8,6 @@ const pubmedUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=SETD1B";
 
 // PubMed coverage at the last literature search. Update these with each new search.
 const pubmed = { total: 127, cancer: 32, passing: 50 };
-
-// Browser storage key for the light/dark choice.
-export const themeStorageKey = "setd1b-theme";
 
 export const site = {
   gene,
@@ -31,4 +28,22 @@ export const site = {
   scopeNote: `The ${pubmed.cancer} ${gene} cancer papers are not listed here as literature — they fall outside this directory’s focus — but ${gene} reagents and cell lines mined from the ones with readable full text have been added to Reagents and Models. ${pubmed.passing} further papers mention ${gene} only in passing, out of ${pubmed.total} PubMed results. <a href="${pubmedUrl}" target="_blank" rel="noopener">See all on PubMed</a>.`,
   // Row label for antibodies with a `target`, which detect something other than the gene's protein.
   targetAntibodyLabel: "Histone mark",
+  /* Brand palette, sampled from setd1bresearch.org: warm paper ground, charcoal ink,
+     gold-brown link accent. Each color is [light theme, dark theme]; the page's
+     theme-color is `bg`. */
+  palette: {
+    bg: ["#f9f6f2", "#1a1714"],
+    "bg-top": ["#fdfbf8", "#1d1a16"],
+    "bg-bottom": ["#f6f2ee", "#171512"],
+    surface: ["#fffdfa", "#221e1a"],
+    sunk: ["#f1ece5", "#2a2520"],
+    line: ["#e3dbd0", "#3a332c"],
+    ink: ["#262626", "#ece6dd"],
+    heading: ["#1d1d1d", "#f6f1ea"],
+    muted: ["#6a6259", "#a99f93"],
+    accent: ["#76602a", "#d3b46e"],
+    "accent-ink": ["#fff", "#1a1714"],
+    "accent-soft": ["#efe6d2", "#3a301c"],
+    mark: ["#f3e3b8", "#4a3b17"],
+  },
 } satisfies SiteConfig;

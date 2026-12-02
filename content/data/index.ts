@@ -10,7 +10,6 @@ import { datasets } from "./datasets.ts";
 import { gaps } from "./gaps.ts";
 import { models } from "./models.ts";
 import { papers } from "./papers.ts";
-import { partners } from "./partners.ts";
 import { reagents } from "./reagents.ts";
 import { references } from "./references.ts";
 import { services } from "./services.ts";
@@ -18,21 +17,15 @@ import { services } from "./services.ts";
 // UTC time of the last change to entry data. The build copies it into the page's JSON-LD.
 const asOf = "2026-11-29T22:08Z";
 
-// Returns a fresh copy, so callers (and tests) may change the result freely.
-// The records are plain JSON, so a JSON round trip copies them in any environment.
-export function createDirectoryData(): DirectoryData {
-  const data: DirectoryData = {
-    papers,
-    models,
-    datasets,
-    antibodies,
-    reagents,
-    references,
-    services,
-    partners,
-    gaps,
-    citationStubs,
-    asOf,
-  };
-  return JSON.parse(JSON.stringify(data)) as DirectoryData;
-}
+export const data: DirectoryData = {
+  papers,
+  models,
+  datasets,
+  antibodies,
+  reagents,
+  references,
+  services,
+  gaps,
+  citationStubs,
+  asOf,
+};

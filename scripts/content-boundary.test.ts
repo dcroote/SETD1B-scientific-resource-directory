@@ -7,10 +7,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { site } from "#content/config.ts";
-// The published directory's settings, whichever content folder this run uses.
-import { site as published } from "../content/config.ts";
-import { buildPage } from "./build.ts";
+import { content } from "#content/index.ts";
+
+const { site } = content;
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -65,20 +64,3 @@ test(`the engine's source files never name the gene (${site.gene})`, () => {
     `Move these mentions of ${site.gene} into the content folder`,
   );
 });
-
-test(
-  "a page built from other content never names the published directory's gene",
-  {
-    skip:
-      site.gene === published.gene && "this run builds the published directory",
-  },
-  async () => {
-    const page = await buildPage();
-    assert.ok(mentionOf(site.gene).test(page), "the page names its own gene");
-    const leaks = page
-      .split("\n")
-      .filter((line) => mentionOf(published.gene).test(line))
-      .map((line) => line.trim().slice(0, 200));
-    assert.deepEqual(leaks, [], `The page names ${published.gene}`);
-  },
-);

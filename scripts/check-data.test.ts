@@ -4,8 +4,8 @@
 // Run with `pnpm test`. These catch mistakes the page would render silently.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDirectoryData } from "#content/data/index.ts";
-import { COLUMNS, createCatalog } from "../src/catalog.ts";
+import { content } from "#content/index.ts";
+import { createCatalog } from "../src/catalog.ts";
 import type { Publication } from "../src/types.ts";
 import { fixturePaper } from "./fixtures.ts";
 
@@ -31,7 +31,11 @@ const USE_STATUS = new Set([
 const problems = (label: string, list: string[]) =>
   assert.equal(list.length, 0, `${label}:\n  ${list.join("\n  ")}`);
 
-const catalog = createCatalog(createDirectoryData());
+const catalog = createCatalog(content);
+// A copy of the directory's data for a test to change, and the catalog made from it.
+const editableData = () => structuredClone(content.data);
+const catalogOf = (data: typeof content.data) =>
+  createCatalog({ ...content, data });
 
 test("every entry has a unique id", () => {
   const seen = new Set<string>();
@@ -51,7 +55,7 @@ test("every entry has a known type", () => {
 });
 
 test("every entry has at least one research area, all known", () => {
-  const areas = new Set(catalog.AREAS.map((a) => a.id));
+  const areas = new Set(catalog.taxonomy.areas.map((a) => a.id));
   problems(
     "bad areas",
     catalog.all
@@ -62,14 +66,6 @@ test("every entry has at least one research area, all known", () => {
           r.areas.some((a) => !areas.has(a)),
       )
       .map((r) => `${r.id}: ${JSON.stringify(r.areas)}`),
-  );
-});
-
-test("every entry sits in a known At a glance column", () => {
-  const cols = new Set<string>(COLUMNS);
-  problems(
-    "unknown columns",
-    catalog.all.filter((r) => !cols.has(r.col)).map((r) => `${r.id}: ${r.col}`),
   );
 });
 
@@ -152,7 +148,7 @@ test("asOf is a date", () => {
   );
 });
 test("a reference-only publication resolves by both its PMID and DOI", () => {
-  const data = createDirectoryData();
+  const data = editableData();
   const stub = {
     pmid: 99000001,
     doi: "10.5555/test-reference",
@@ -163,13 +159,13 @@ test("a reference-only publication resolves by both its PMID and DOI", () => {
     url: "https://example.org/reference",
   } satisfies Publication;
   data.citationStubs.push(stub);
-  const catalog = createCatalog(data);
+  const catalog = catalogOf(data);
   assert.equal(catalog.citation(stub.pmid), stub);
   assert.equal(catalog.citation(stub.doi), stub);
 });
 
 test("an extra identifier supplied by a reference-only entry resolves to the full paper", () => {
-  const data = createDirectoryData();
+  const data = editableData();
   const paper = fixturePaper("p-fixture-paper", 99000501);
   data.papers.push(paper);
   const doi = "10.5555/test-alternate-identifier";
@@ -182,15 +178,15 @@ test("an extra identifier supplied by a reference-only entry resolves to the ful
     jr: "Test journal",
     url: "https://example.org/abstract",
   });
-  const catalog = createCatalog(data);
+  const catalog = catalogOf(data);
   assert.equal(catalog.citation(doi), catalog.citation(paper.pmid));
 });
 
 test("two full papers cannot claim the same publication identifier", () => {
-  const data = createDirectoryData();
+  const data = editableData();
   const paper = fixturePaper("p-fixture-paper", 99000502);
   data.papers.push(paper, { ...paper, id: "p-conflicting-fixture" });
-  assert.throws(() => createCatalog(data), {
+  assert.throws(() => catalogOf(data), {
     message: "Conflicting publication identifier: " + paper.pmid,
   });
 });

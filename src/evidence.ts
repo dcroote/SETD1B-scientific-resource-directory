@@ -1,4 +1,3 @@
-import { site } from "#content/config.ts";
 import type { Antibody, Resource, Use, UseStatus } from "./types.ts";
 
 export const APPLICATIONS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"] as const;
@@ -49,12 +48,22 @@ function applicationEvidence(
   });
 }
 
+// What the explanations say about the directory as a whole.
+export interface EvidenceContext {
+  site: { gene: string };
+  /** How many papers in the directory were reviewed in full text. */
+  fullTextPapers: number;
+}
+interface Findings {
+  uses: Use[];
+  verified: Use[];
+  labs: string[];
+  citations: number;
+}
+
 function strength(
-  uses: Use[],
-  verified: Use[],
-  labs: string[],
-  citations: number,
-  fullTextPapers: number,
+  { uses, verified, labs, citations }: Findings,
+  { site, fullTextPapers }: EvidenceContext,
 ) {
   if (verified.some((use) => use.ko))
     return {
@@ -107,8 +116,7 @@ function strength(
   };
 }
 
-// fullTextPapers: how many papers in the directory were reviewed in full text.
-export function evaluateEvidence(r: Resource, fullTextPapers: number) {
+export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   if (r.type !== "antibody" && r.type !== "model" && r.type !== "reagent")
     return null;
   const uses = [...(r.uses ?? [])].sort(
@@ -121,7 +129,7 @@ export function evaluateEvidence(r: Resource, fullTextPapers: number) {
   ];
   const cites = r.type === "antibody" ? (r.citeab ?? 0) : 0;
   return {
-    ...strength(uses, verified, labs, cites, fullTextPapers),
+    ...strength({ uses, verified, labs, citations: cites }, context),
     uses,
     verifiedCount: verified.length,
     labs,

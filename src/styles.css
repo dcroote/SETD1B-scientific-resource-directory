@@ -1,6 +1,6 @@
 /* Scientific resource directory
    Layout: wordmark band; intro and search; below it a filterable resource table, with count cards as its tabs, and a compare tray.
-   Palette: content/brand.css sets the brand colors; the build places it before this file.
+   Palette: the build places the brand colors from `palette` in the content folder's config.ts before this file.
    Theme: follows the OS setting; data-theme="light|dark" on <html> (set by the toggle or the host) overrides it. */
 :root {
   color-scheme: light dark;

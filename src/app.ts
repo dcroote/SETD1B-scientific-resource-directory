@@ -1,5 +1,3 @@
-import { site, themeStorageKey } from "#content/config.ts";
-import { REAGENT_CLASSES } from "#content/taxonomy.ts";
 import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";
@@ -20,10 +18,10 @@ import {
 import { createQuery, searchText, type Query } from "./search.ts";
 import type { Paper, Resource } from "./types.ts";
 import { element } from "./dom.ts";
+import { STATE_KEY, THEME_KEY } from "./storage.ts";
 
 type FacetKey = "areas" | "access" | "sp" | "ev" | "rtype";
 const facetKeys: readonly FacetKey[] = ["areas", "access", "sp", "ev", "rtype"];
-const reagentClasses = { antibody: "Antibodies", ...REAGENT_CLASSES };
 const sortValues = {
   az: (r: DirectoryRow) => titleOf(r).toLowerCase(),
   species: (r: DirectoryRow) => r.species.join(", ") || "~",
@@ -56,7 +54,8 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const window = document.defaultView;
   if (!window) throw new Error("Directory needs a document with a window");
   const { location, history, navigator, MutationObserver } = window;
-  const { AREAS, citation, asOf } = catalog;
+  const { site, taxonomy, citation, asOf } = catalog;
+  const reagentClasses = { antibody: "Antibodies", ...taxonomy.reagentClasses };
   const $ = (selector: string) => element(document, selector);
   const query = element(document, "#q", "input");
   const closest = (event: Event, selector: string) => {
@@ -85,7 +84,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     r.type === "model"
       ? r.name
       : r.type === "antibody"
-        ? `${esc(r.brand)} anti-${esc(r.target || site.gene)} <span class="mono">${esc(r.name)}</span>`
+        ? `${esc(r.brand)} anti-${esc(r.antigen)} <span class="mono">${esc(r.name)}</span>`
         : state.query.highlight(titleOf(r));
   const EVLEVELS = [
     { id: "3", name: "Strong: verified knockout/knockdown or 2+ labs" },
@@ -104,7 +103,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       : `<span class="spl">${r.species.map(esc).join(", ")}</span>${spNote(r) ? `<span class="spn">${spNote(r)}</span>` : ""}`;
   const all: DirectoryRow[] = catalog.all.map((r) => ({
     ...r,
-    evidence: evaluateEvidence(r, catalog.fullTextPapers),
+    evidence: evaluateEvidence(r, catalog),
     searchText: searchText(r, catalog),
   }));
   const byId = new Map(all.map((row) => [row.id, row]));
@@ -123,7 +122,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       values: (r: DirectoryRow) => string[];
     }
   > = {
-    areas: { options: AREAS, values: (r) => r.areas },
+    areas: { options: taxonomy.areas, values: (r) => r.areas },
     access: {
       options: ACCESS,
       values: (r) => {
@@ -211,7 +210,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   };
   try {
     const s: unknown = JSON.parse(
-      window.localStorage.getItem("hub-state") || "null",
+      window.localStorage.getItem(STATE_KEY) || "null",
     );
     if (s && typeof s === "object" && "sort" in s && isSort(s.sort))
       state.sort = s.sort;
@@ -221,7 +220,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const save = () => {
     try {
       window.localStorage.setItem(
-        "hub-state",
+        STATE_KEY,
         JSON.stringify({ sort: state.sort }),
       );
     } catch {
@@ -371,7 +370,6 @@ export function startDirectory(catalog: Catalog, document: Document) {
           })
           .join("")
       : '<tr class="empty"><td colspan="7"><strong>No resources match.</strong> Try a shorter search or clear the filters.</td></tr>';
-    $("#uncurated").innerHTML = site.scopeNote;
   }
   function renderChips() {
     const chips = [...state.filters.areas].map((a) => ({
@@ -722,7 +720,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     const next = isDark() ? "light" : "dark";
     root.setAttribute("data-theme", next);
     try {
-      window.localStorage.setItem(themeStorageKey, next);
+      window.localStorage.setItem(THEME_KEY, next);
     } catch {
       /* storage unavailable */
     }

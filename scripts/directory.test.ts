@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { buildPage, renderTemplate } from "./build.ts";
-import { site, themeStorageKey } from "#content/config.ts";
-import { createDirectoryData } from "#content/data/index.ts";
+import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
+import { STATE_KEY, THEME_KEY } from "../src/storage.ts";
 import type { DirectoryData } from "../src/types.ts";
 import {
   area,
@@ -19,7 +19,8 @@ import {
 
 const builtPage = await buildPage();
 const template = await renderTemplate();
-const publishedCatalog = createCatalog(createDirectoryData());
+const { site } = content;
+const publishedCatalog = createCatalog(content);
 
 interface SavedPreferences {
   sort?: unknown;
@@ -35,9 +36,9 @@ function openPage(
     url: "https://directory.test/",
     runScripts: "dangerously",
     beforeParse(window) {
-      if (theme) window.localStorage.setItem(themeStorageKey, theme);
+      if (theme) window.localStorage.setItem(THEME_KEY, theme);
       if (sort !== undefined)
-        window.localStorage.setItem("hub-state", JSON.stringify({ sort }));
+        window.localStorage.setItem(STATE_KEY, JSON.stringify({ sort }));
       window.matchMedia = (media) =>
         Object.assign(new window.EventTarget(), {
           media,
@@ -67,9 +68,9 @@ function openWithEntry(
   t: TestContext,
   addEntry: (data: DirectoryData) => void,
 ) {
-  const data = createDirectoryData();
+  const data = structuredClone(content.data);
   addEntry(data);
-  const catalog = createCatalog(data);
+  const catalog = createCatalog({ ...content, data });
   const document = openPage(t, template);
   startDirectory(catalog, document);
   return { document, catalog };
@@ -164,7 +165,6 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
   const { document, catalog } = openWithEntry(t, (data) =>
     data.models.push({
       plain: "Uncited model fixture",
-      col: "mouse",
       where: "Fixture repository",
       id: "m-test-uncited",
       type: "model",
@@ -204,7 +204,6 @@ test("a newly curated dataset participates in the All and Datasets species filte
   const { document } = openWithEntry(t, (data) =>
     data.datasets.push({
       what: "Dataset fixture",
-      col: "data",
       where: "Fixture repository",
       url: "https://directory.test/dataset",
       id,
@@ -239,7 +238,6 @@ test("each resource appears on the tab for its catalog type", (t) => {
   const { document, catalog } = openWithEntry(t, (data) =>
     data.references.push({
       what: "Reference fixture",
-      col: "data",
       where: "Fixture registry",
       url: "https://directory.test/reference",
       id: "r-test-reclassified",
@@ -501,6 +499,9 @@ test("each gene-specific field on the page names the configured gene", (t) => {
   };
   assert.ok(row("a-fixture-cited").button.textContent.includes(`anti-${gene}`));
   assert.ok(row("a-fixture-target").text.includes(site.targetAntibodyLabel));
+  assert.ok(
+    row("a-fixture-target").button.textContent.includes("anti-Fixture mark"),
+  );
 
   const drawer = (id: string) => {
     row(id).button.click();
