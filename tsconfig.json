@@ -18,7 +18,6 @@
     "src/**/*.ts",
     "content/**/*.ts",
     "scripts/**/*.ts",
-    "examples/**/*.ts",
     "eslint.config.ts"
   ]
 }

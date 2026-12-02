@@ -2,14 +2,28 @@ import type {
   AREAS,
   PAPER_GROUPS,
   REAGENT_CLASSES,
-} from "../content/taxonomy.ts";
+} from "#content/taxonomy.ts";
 
 type Doi = `10.${string}`;
 export type CitationId = number | Doi;
-type AreaDefinition = (typeof AREAS)[number];
-export type Area = AreaDefinition["id"];
-export type CuratedArea =
-  Area | Extract<AreaDefinition, { includes: unknown }>["includes"][number];
+/** A research area as content/taxonomy.ts lists it. */
+export interface AreaDefinition<
+  Id extends string = string,
+  Included extends string = string,
+> {
+  readonly id: Id;
+  readonly name: string;
+  readonly short: string;
+  /** Finer-grained ids curators may use in `areas`, filed under this area. */
+  readonly includes?: readonly Included[];
+}
+// The literal ids in the taxonomy, so TypeScript can check the ids in each record.
+type ListedArea = (typeof AREAS)[number];
+export type Area = ListedArea["id"];
+type IncludedIds<A> = A extends { readonly includes: readonly (infer Id)[] }
+  ? Id
+  : never;
+export type CuratedArea = Area | IncludedIds<ListedArea>;
 export type Column =
   | "reports"
   | "studies"

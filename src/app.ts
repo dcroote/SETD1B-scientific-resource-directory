@@ -1,5 +1,5 @@
-import { site, themeStorageKey } from "../content/config.ts";
-import { REAGENT_CLASSES } from "../content/taxonomy.ts";
+import { site, themeStorageKey } from "#content/config.ts";
+import { REAGENT_CLASSES } from "#content/taxonomy.ts";
 import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";

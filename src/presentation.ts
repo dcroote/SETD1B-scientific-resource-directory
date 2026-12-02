@@ -1,4 +1,4 @@
-import { site } from "../content/config.ts";
+import { site } from "#content/config.ts";
 import type { Access, Publication, Resource } from "./types.ts";
 import type { Evidence } from "./evidence.ts";
 

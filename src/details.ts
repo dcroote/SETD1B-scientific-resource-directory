@@ -1,5 +1,5 @@
-import { site } from "../content/config.ts";
-import { PAPER_GROUPS } from "../content/taxonomy.ts";
+import { site } from "#content/config.ts";
+import { PAPER_GROUPS } from "#content/taxonomy.ts";
 import type { Catalog } from "./catalog.ts";
 import { USE_STATUS, type Evidence } from "./evidence.ts";
 import {

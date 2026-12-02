@@ -1,0 +1,16 @@
+/* Example palette. Each color is light-dark(light theme, dark theme). */
+:root {
+  --bg: light-dark(#f4f7fa, #12171c);
+  --bg-top: light-dark(#f9fbfd, #151b21);
+  --bg-bottom: light-dark(#eef2f6, #0f1418);
+  --surface: light-dark(#fff, #1a2027);
+  --sunk: light-dark(#e8edf2, #232a32);
+  --line: light-dark(#d5dde5, #323b45);
+  --ink: light-dark(#1f2933, #e3e8ee);
+  --heading: light-dark(#111a22, #f2f5f8);
+  --muted: light-dark(#5b6876, #9aa6b2);
+  --accent: light-dark(#1d5fa8, #7fb2ec);
+  --accent-ink: light-dark(#fff, #12171c);
+  --accent-soft: light-dark(#dce8f6, #1f3247);
+  --mark: light-dark(#fbe7a1, #4a3d12);
+}

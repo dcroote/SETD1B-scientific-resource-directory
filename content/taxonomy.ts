@@ -1,6 +1,7 @@
 /* How this directory sorts its records. The ids here become the allowed values in the
    data files (`areas`, `group`, `rclass`), so TypeScript flags any record that uses an id
    not listed below. */
+import type { AreaDefinition } from "../src/types.ts";
 
 /* Research areas, shown as the Research area filter and as chips on each row.
    `includes` lists finer-grained ids that curators may use in `areas`; the directory files
@@ -22,7 +23,7 @@ export const AREAS = [
   },
   { id: "mechanism", name: "Complex & mechanism", short: "Mechanism" },
   { id: "tools", name: "Tools", short: "Tools" },
-] as const;
+] as const satisfies readonly AreaDefinition[];
 
 /* Paper groups. `clinical` papers describe people: they appear as clinical reports and their
    species is Human. Other papers appear as lab studies and list the species they studied. */

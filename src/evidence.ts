@@ -1,4 +1,4 @@
-import { site } from "../content/config.ts";
+import { site } from "#content/config.ts";
 import type { Antibody, Resource, Use, UseStatus } from "./types.ts";
 
 export const APPLICATIONS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"] as const;

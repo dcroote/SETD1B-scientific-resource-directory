@@ -1,6 +1,7 @@
-import { AREAS, PAPER_GROUPS } from "../content/taxonomy.ts";
+import { AREAS, PAPER_GROUPS } from "#content/taxonomy.ts";
 import type {
   Area,
+  AreaDefinition,
   CitationId,
   Column,
   Publication,
@@ -55,12 +56,11 @@ function deriveSpecies(resource: RawResource): string[] {
 }
 
 // Each research area files its own id and any finer-grained ids it includes.
+const areaDefinitions: readonly AreaDefinition<Area, CuratedArea>[] = AREAS;
 const areaByCuratedId = new Map<CuratedArea, Area>(
-  AREAS.flatMap((area) => [
+  areaDefinitions.flatMap((area) => [
     [area.id, area.id] as const,
-    ...("includes" in area
-      ? area.includes.map((id) => [id, area.id] as const)
-      : []),
+    ...(area.includes ?? []).map((id) => [id, area.id] as const),
   ]),
 );
 function areaOf(id: CuratedArea): Area {

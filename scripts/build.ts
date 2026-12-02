@@ -1,12 +1,25 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
-import { site, themeStorageKey } from "../content/config.ts";
-import { createDirectoryData } from "../content/data/index.ts";
+import { build, type Plugin } from "esbuild";
+import { site, themeStorageKey } from "#content/config.ts";
+import { createDirectoryData } from "#content/data/index.ts";
 import type { SiteConfig } from "../src/types.ts";
 
 const root = new URL("../", import.meta.url);
+// The content folder this build uses. `#content/*` resolves to content/ unless Node runs
+// with an import condition from package.json, such as --conditions=example.
+const contentDir = new URL(".", import.meta.resolve("#content/config.ts"));
+
+// Resolve the browser code's `#content/*` imports to the same folder as this script's.
+const contentImports: Plugin = {
+  name: "content-imports",
+  setup(build) {
+    build.onResolve({ filter: /^#content\// }, ({ path }) => ({
+      path: fileURLToPath(new URL(path.slice("#content/".length), contentDir)),
+    }));
+  },
+};
 
 const escapeHtml = (s: string) =>
   s.replace(
@@ -22,7 +35,7 @@ function brandColor(css: string, token: string) {
     ),
   );
   if (!m?.[1] || !m[2])
-    throw new Error(`content/brand.css has no light-dark() value for ${token}`);
+    throw new Error(`brand.css has no light-dark() value for ${token}`);
   return { light: m[1], dark: m[2] };
 }
 
@@ -32,7 +45,7 @@ function logoSvg(svg: string) {
     .replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/gi, "")
     .trim();
   if (!markup.startsWith("<svg"))
-    throw new Error("content/logo.svg must contain a single <svg> element");
+    throw new Error("logo.svg must contain a single <svg> element");
   return markup.replace(
     "<svg",
     '<svg class="logo" aria-hidden="true" focusable="false"',
@@ -97,14 +110,16 @@ function fill(template: string, values: Record<string, string>) {
 }
 
 const read = (path: string) => readFile(new URL(path, root), "utf8");
+const readContent = (path: string) =>
+  readFile(new URL(path, contentDir), "utf8");
 
 // index.html with its placeholders filled, still linking its scripts and stylesheet.
 export async function renderTemplate(): Promise<string> {
   const [template, brandCss, logo, favicon] = await Promise.all([
     read("index.html"),
-    read("content/brand.css"),
-    read("content/logo.svg"),
-    read("content/favicon.svg"),
+    readContent("brand.css"),
+    readContent("logo.svg"),
+    readContent("favicon.svg"),
   ]);
   const themeColor = brandColor(brandCss, "--bg");
   return fill(template, {
@@ -125,7 +140,7 @@ export async function renderTemplate(): Promise<string> {
 export async function buildPage(): Promise<string> {
   const [template, brandCss, css, result] = await Promise.all([
     renderTemplate(),
-    read("content/brand.css"),
+    readContent("brand.css"),
     read("src/styles.css"),
     build({
       absWorkingDir: fileURLToPath(root),
@@ -139,6 +154,7 @@ export async function buildPage(): Promise<string> {
       write: false,
       legalComments: "none",
       define: { THEME_STORAGE_KEY: JSON.stringify(themeStorageKey) },
+      plugins: [contentImports],
     }),
   ]);
   let html = template;
@@ -168,11 +184,13 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
+// Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
+  const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
   const html = await buildPage();
-  await mkdir(new URL("dist/", root), { recursive: true });
-  await writeFile(new URL("dist/index.html", root), html);
+  await mkdir(new URL(out, root), { recursive: true });
+  await writeFile(new URL(out + "index.html", root), html);
   console.log(
-    `dist/index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
+    `${out}index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
   );
 }

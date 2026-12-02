@@ -39,8 +39,16 @@ jobs:
       - name: Test the directory
         run: pnpm test
 
+      # The example directory (examples/content/) has a different taxonomy and a made-up
+      # gene, so these steps catch engine code that assumes SETD1B content.
+      - name: Test the example directory
+        run: pnpm test:example
+
       - name: Typecheck all sources and build the site
         run: pnpm build
+
+      - name: Build the example directory
+        run: pnpm build:example
 
       - name: Check Cloudflare deployment configuration
         run: pnpm exec wrangler deploy --dry-run

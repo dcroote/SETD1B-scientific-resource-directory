@@ -3,7 +3,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  { ignores: ["dist/", "node_modules/", ".wrangler/"] },
+  { ignores: ["dist/", "dist-example/", "node_modules/", ".wrangler/"] },
   {
     files: ["**/*.ts"],
     languageOptions: {

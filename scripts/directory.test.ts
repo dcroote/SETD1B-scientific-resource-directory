@@ -2,17 +2,23 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
 import { buildPage, renderTemplate } from "./build.ts";
-import { site, themeStorageKey } from "../content/config.ts";
-import { createDirectoryData } from "../content/data/index.ts";
-import { AREAS } from "../content/taxonomy.ts";
+import { site, themeStorageKey } from "#content/config.ts";
+import { createDirectoryData } from "#content/data/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
 import type { DirectoryData } from "../src/types.ts";
+import {
+  area,
+  fixtureAntibody,
+  fixtureDataset,
+  fixturePaper,
+  fixtureReagent,
+  reagentClass,
+} from "./fixtures.ts";
 
 const builtPage = await buildPage();
 const template = await renderTemplate();
-const area = AREAS[0].id;
 const publishedCatalog = createCatalog(createDirectoryData());
 
 interface SavedPreferences {
@@ -67,6 +73,22 @@ function openWithEntry(
   const document = openPage(t, template);
   startDirectory(catalog, document);
   return { document, catalog };
+}
+
+// Papers, antibodies and other reagents in two species, for tests of tabs and filters.
+function addFilterFixtures(data: DirectoryData) {
+  data.papers.push(
+    fixturePaper("p-fixture-mouse", 99000601, ["Mouse"]),
+    fixturePaper("p-fixture-human", 99000602, ["Human"]),
+  );
+  data.antibodies.push(
+    fixtureAntibody("a-fixture-human", "Human"),
+    fixtureAntibody("a-fixture-mouse", "Mouse"),
+  );
+  data.reagents.push(
+    fixtureReagent("rg-fixture-human", ["Human"]),
+    fixtureReagent("rg-fixture-mouse", ["Mouse"]),
+  );
 }
 
 function rowIds(document: Document) {
@@ -249,7 +271,7 @@ test("each resource appears on the tab for its catalog type", (t) => {
 });
 
 test("a tab card predicts its row count when switching clears a filter", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-rtype-antibody", "input").click();
   assert.equal(rowIds(document).length, catalog.antibodies.length);
@@ -263,7 +285,7 @@ test("a tab card predicts its row count when switching clears a filter", (t) => 
 });
 
 test("switching tabs keeps a shared species filter and drops only the reagent filter", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-rtype-antibody", "input").click();
   element(document, "#f-sp-Mouse", "input").click();
@@ -275,6 +297,7 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
   const expected = Array.from(catalog.papers)
     .filter((paper) => paper.species.includes("Mouse"))
     .map((paper) => paper.id);
+  assert.ok(expected.includes("p-fixture-mouse"));
   assert.deepEqual(rowIds(document).sort(), expected.sort());
   assert.equal(advertised, expected.length);
 
@@ -283,32 +306,33 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
 });
 
 test("facet options count other filters and combine selections within their own group", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-sp-Human", "input").click();
   element(document, "#f-rtype-antibody", "input").click();
 
-  const expression = element(document, "#f-rtype-expr", "input");
-  const humanConstructs = catalog.reagents.filter(
-    (r) => r.rclass === "expr" && r.species.includes("Human"),
+  const optionId = `f-rtype-${reagentClass}`;
+  const humanOfClass = catalog.reagents.filter(
+    (r) => r.rclass === reagentClass && r.species.includes("Human"),
   );
+  assert.ok(humanOfClass.some((r) => r.id === "rg-fixture-human"));
   assert.equal(
-    Number(element(document, 'label[for="f-rtype-expr"] .n').textContent),
-    humanConstructs.length,
+    Number(element(document, `label[for="${optionId}"] .n`).textContent),
+    humanOfClass.length,
   );
-  expression.click();
+  element(document, "#" + optionId, "input").click();
   const expected = [
     ...catalog.antibodies.filter((r) => r.species.includes("Human")),
-    ...humanConstructs,
+    ...humanOfClass,
   ];
   assert.deepEqual(rowIds(document).sort(), expected.map((r) => r.id).sort());
 });
 
 test("keyboard tab navigation retains the search when a filter is cleared", async (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   const window = document.defaultView;
   const query = element(document, "#q", "input");
-  const paper = catalog.papers.find((r) => r.pmid);
+  const paper = catalog.papers.find((r) => r.id === "p-fixture-mouse");
   assert.ok(paper?.pmid);
   assert.ok(window);
   const searched = new Promise<void>((resolve) => {
@@ -344,12 +368,14 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
 });
 test("resources citing the same publication by PMID and DOI link to each other", (t) => {
   const { document } = openWithEntry(t, (data) => {
-    const paper = data.papers.find((p) => p.pmid !== null && p.doi);
-    const dataset = data.datasets[0];
-    assert.ok(dataset && paper?.pmid && paper.doi);
+    const paper = {
+      ...fixturePaper("p-fixture-both", 99000701),
+      doi: "10.5555/fixture-both",
+    } as const;
+    data.papers.push(paper);
     data.datasets.push(
-      { ...dataset, id: "d-test-pmid", refs: [paper.pmid] },
-      { ...dataset, id: "d-test-doi", refs: [paper.doi] },
+      { ...fixtureDataset("d-test-pmid"), refs: [paper.pmid] },
+      { ...fixtureDataset("d-test-doi"), refs: [paper.doi] },
     );
   });
   for (const [from, to] of [
@@ -371,9 +397,9 @@ test("resources citing the same publication by PMID and DOI link to each other",
 
 test("application evidence agrees across the table, details and a mixed comparison", (t) => {
   const id = "a-review-fixture";
-  const { document, catalog } = openWithEntry(t, (data) => {
-    const antibody = data.antibodies[0];
-    assert.ok(antibody);
+  const paperId = "p-fixture-compared";
+  const { document } = openWithEntry(t, (data) => {
+    data.papers.push(fixturePaper(paperId, 99000801));
     const use = {
       au: "Test A",
       year: 2026,
@@ -381,8 +407,7 @@ test("application evidence agrees across the table, details and a mixed comparis
       src: "Fixture",
     };
     data.antibodies.push({
-      ...antibody,
-      id,
+      ...fixtureAntibody(id),
       apps: "IHC IP IF ELISA",
       citedApps: "IHC IP",
       uses: [
@@ -410,10 +435,8 @@ test("application evidence agrees across the table, details and a mixed comparis
   button.click();
   assert.deepEqual(badges(element(document, "#drawer")), expected);
   element(document, "#d-close").click();
-  const paper = catalog.papers[0];
-  assert.ok(paper);
   element(document, `#rows [data-pick="${id}"]`).click();
-  element(document, `#rows [data-pick="${paper.id}"]`).click();
+  element(document, `#rows [data-pick="${paperId}"]`).click();
   element(document, "#tray-go").click();
   const rows = [...document.querySelectorAll(".cmp tbody tr")];
   for (const [app, text, cls] of [
@@ -438,4 +461,59 @@ test("application evidence agrees across the table, details and a mixed comparis
       app,
     );
   }
+});
+
+test("each gene-specific field on the page names the configured gene", (t) => {
+  const gene = site.gene;
+  const { document } = openWithEntry(t, (data) =>
+    data.antibodies.push(
+      { ...fixtureAntibody("a-fixture-cited"), citeab: 2 },
+      fixtureAntibody("a-fixture-unused"),
+      {
+        ...fixtureAntibody("a-fixture-ko"),
+        uses: [
+          {
+            status: "verified",
+            au: "Fixture A",
+            year: 2026,
+            jr: "Fixture journal",
+            app: "WB",
+            ko: true,
+            src: "Fixture",
+          },
+        ],
+      },
+      { ...fixtureAntibody("a-fixture-target"), target: "Fixture mark" },
+    ),
+  );
+  const text = (selector: string) => element(document, selector).textContent;
+  assert.match(text("caption"), new RegExp(`^\\s*${gene} resources`));
+  const noscript = text("noscript");
+  assert.ok(noscript.includes(`>${gene} on PubMed<`), noscript);
+  assert.ok(noscript.includes(`href="${site.pubmedUrl}"`), noscript);
+  assert.equal(element(document, "#uncurated").innerHTML, site.scopeNote);
+
+  const row = (id: string) => {
+    const button = element(document, `#rows [data-open="${id}"]`, "button");
+    const tr = button.closest("tr");
+    assert.ok(tr);
+    return { button, text: tr.textContent };
+  };
+  assert.ok(row("a-fixture-cited").button.textContent.includes(`anti-${gene}`));
+  assert.ok(row("a-fixture-target").text.includes(site.targetAntibodyLabel));
+
+  const drawer = (id: string) => {
+    row(id).button.click();
+    const body = element(document, "#drawer");
+    const html = body.innerHTML;
+    element(document, "#d-close").click();
+    return html;
+  };
+  assert.ok(
+    drawer("a-fixture-cited").includes(
+      `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`,
+    ),
+  );
+  assert.ok(drawer("a-fixture-unused").includes(`full-text ${gene} papers`));
+  assert.ok(drawer("a-fixture-ko").includes(`loss of ${gene}`));
 });

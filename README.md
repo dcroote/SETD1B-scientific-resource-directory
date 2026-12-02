@@ -18,8 +18,12 @@ file built in `dist/`.
 ## Layout
 
 Everything specific to SETD1B lives in `content/`. The rest is the directory
-itself and names no gene (a test enforces this), so another directory can
-reuse it by replacing `content/`.
+itself and names no gene, so another directory can reuse it by replacing
+`content/`. The code imports content through the `#content/*` alias in
+`package.json`, which points at `content/` by default and at
+`examples/content/` under Node's `--conditions=example`. CI tests and builds
+that example as a second directory, with its own taxonomy and the made-up gene
+EXMPL1, so code that assumes SETD1B content fails there.
 
 | Path                                   | What it is                                                           |
 | -------------------------------------- | -------------------------------------------------------------------- |
@@ -29,7 +33,7 @@ reuse it by replacing `content/`.
 | `content/data.test.ts`                 | Checks on particular SETD1B records                                  |
 | `content/brand.css`                    | Brand palette, light and dark                                        |
 | `content/logo.svg`, `favicon.svg`      | Header logo and browser-tab icon                                     |
-| `examples/data.ts`                     | One record of each kind, a starting point for a new dataset          |
+| `examples/content/`                    | A second, minimal directory: a starting point and a CI check         |
 | `index.html`                           | Page template; the build fills its `{{placeholders}}` from `content` |
 | `src/types.ts`                         | Types for curated entries, evidence, normalized resources and config |
 | `src/catalog.ts`                       | Normalizes raw entries and indexes publications by PMID and DOI      |
@@ -40,10 +44,11 @@ reuse it by replacing `content/`.
 | `src/theme.ts`, `src/main.ts`          | Browser entry points for the initial theme and directory             |
 | `src/styles.css`                       | Layout and component styles, including light and dark themes         |
 | `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview              |
-| `scripts/check-data.test.ts`           | Integrity checks on the curated and example data                     |
+| `scripts/check-data.test.ts`           | Integrity checks on any directory's data                             |
 | `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries       |
+| `scripts/fixtures.ts`                  | Records the tests add, so they work with any directory's data        |
 | `scripts/search.test.ts`               | Query matching and highlighted text                                  |
-| `scripts/content-boundary.test.ts`     | Fails if the gene is named anywhere outside `content/`               |
+| `scripts/content-boundary.test.ts`     | Fails if `index.html`, `src/` or `scripts/` names the gene           |
 
 ## Working on it
 
@@ -55,7 +60,7 @@ If you use Corepack, `corepack enable` activates the pnpm version pinned in
 ```sh
 pnpm install
 pnpm serve          # preview at http://localhost:5173
-pnpm verify         # format check, lint, tests, typecheck and build
+pnpm verify         # format check, lint, tests, typecheck and build, for both directories
 ```
 
 You can also run each check on its own.
@@ -67,7 +72,13 @@ pnpm typecheck      # strict TypeScript checks for the site, scripts and tests
 pnpm test           # run all tests, also available directly with node --test
 pnpm check:data     # data checks alone
 pnpm build          # dist/index.html, the self-contained page to publish
+pnpm test:example   # the tests, run against examples/content/
+pnpm build:example  # dist-example/index.html, built from examples/content/
+pnpm serve:example  # preview the example directory
 ```
+
+Tests that exercise particular records or filter options add them with
+`scripts/fixtures.ts` rather than relying on what a directory has curated.
 
 Node runs the TypeScript scripts and tests directly. The interaction tests build
 the page in memory from current source. `pnpm build` checks the types, fills the
