@@ -1,0 +1,18 @@
+/* Brand palette, sampled from setd1bresearch.org: warm paper ground, charcoal ink, gold-brown link accent.
+   Each color is light-dark(light theme, dark theme). The build places this file before src/styles.css
+   and takes the page's theme-color from --bg. */
+:root {
+  --bg: light-dark(#f9f6f2, #1a1714);
+  --bg-top: light-dark(#fdfbf8, #1d1a16);
+  --bg-bottom: light-dark(#f6f2ee, #171512);
+  --surface: light-dark(#fffdfa, #221e1a);
+  --sunk: light-dark(#f1ece5, #2a2520);
+  --line: light-dark(#e3dbd0, #3a332c);
+  --ink: light-dark(#262626, #ece6dd);
+  --heading: light-dark(#1d1d1d, #f6f1ea);
+  --muted: light-dark(#6a6259, #a99f93);
+  --accent: light-dark(#76602a, #d3b46e);
+  --accent-ink: light-dark(#fff, #1a1714);
+  --accent-soft: light-dark(#efe6d2, #3a301c);
+  --mark: light-dark(#f3e3b8, #4a3b17);
+}

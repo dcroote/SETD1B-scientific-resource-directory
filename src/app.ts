@@ -1,3 +1,5 @@
+import { site, themeStorageKey } from "../content/config.ts";
+import { REAGENT_CLASSES } from "../content/taxonomy.ts";
 import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";
@@ -16,20 +18,12 @@ import {
   type DirectoryRow,
 } from "./presentation.ts";
 import { createQuery, searchText, type Query } from "./search.ts";
-import type { Paper, ReagentClass, Resource } from "./types.ts";
+import type { Paper, Resource } from "./types.ts";
 import { element } from "./dom.ts";
 
 type FacetKey = "areas" | "access" | "sp" | "ev" | "rtype";
 const facetKeys: readonly FacetKey[] = ["areas", "access", "sp", "ev", "rtype"];
-const reagentClasses = {
-  antibody: "Antibodies",
-  rnai: "Knockdown (RNAi)",
-  crispr: "CRISPR",
-  expr: "Expression constructs",
-  qpcr: "qPCR primers",
-  insitu: "In situ probes",
-  other: "Control lysates",
-} satisfies Record<ReagentClass | "antibody", string>;
+const reagentClasses = { antibody: "Antibodies", ...REAGENT_CLASSES };
 const sortValues = {
   az: (r: DirectoryRow) => titleOf(r).toLowerCase(),
   species: (r: DirectoryRow) => r.species.join(", ") || "~",
@@ -62,7 +56,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const window = document.defaultView;
   if (!window) throw new Error("Directory needs a document with a window");
   const { location, history, navigator, MutationObserver } = window;
-  const { AREAS, citation, uncurated, asOf } = catalog;
+  const { AREAS, citation, asOf } = catalog;
   const $ = (selector: string) => element(document, selector);
   const query = element(document, "#q", "input");
   const closest = (event: Event, selector: string) => {
@@ -91,7 +85,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     r.type === "model"
       ? r.name
       : r.type === "antibody"
-        ? `${esc(r.brand)} anti-${esc(r.target || "SETD1B")} <span class="mono">${esc(r.name)}</span>`
+        ? `${esc(r.brand)} anti-${esc(r.target || site.gene)} <span class="mono">${esc(r.name)}</span>`
         : state.query.highlight(titleOf(r));
   const EVLEVELS = [
     { id: "3", name: "Strong: verified knockout/knockdown or 2+ labs" },
@@ -110,7 +104,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       : `<span class="spl">${r.species.map(esc).join(", ")}</span>${spNote(r) ? `<span class="spn">${spNote(r)}</span>` : ""}`;
   const all: DirectoryRow[] = catalog.all.map((r) => ({
     ...r,
-    evidence: evaluateEvidence(r),
+    evidence: evaluateEvidence(r, catalog.fullTextPapers),
     searchText: searchText(r, catalog),
   }));
   const byId = new Map(all.map((row) => [row.id, row]));
@@ -304,7 +298,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       return `${esc(r.what)}${r.refs.length ? " · described in " + r.refs.map(citation).map(shortCitation).join(", ") : ""}${refAuthorHit(r)}`;
     if (r.type === "antibody")
       return [
-        r.target ? "Histone mark" : esc(r.host),
+        r.target ? esc(site.targetAntibodyLabel) : esc(r.host),
         r.apps ? "vendor-listed " + esc(r.apps) : "",
         r.react && !r.target ? "reacts with " + esc(r.react) : "",
         r.usedIn ? "used in " + esc(r.usedIn) : "",
@@ -377,8 +371,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
           })
           .join("")
       : '<tr class="empty"><td colspan="7"><strong>No resources match.</strong> Try a shorter search or clear the filters.</td></tr>';
-    $("#uncurated").innerHTML =
-      `The ${uncurated.cancer} SETD1B cancer papers are not listed here as literature — they fall outside this directory’s focus — but SETD1B reagents and cell lines mined from the ones with readable full text have been added to Reagents and Models. ${uncurated.other} further papers mention SETD1B only in passing, out of ${uncurated.totalPubmed} PubMed results. <a href="https://pubmed.ncbi.nlm.nih.gov/?term=SETD1B" target="_blank" rel="noopener">See all on PubMed</a>.`;
+    $("#uncurated").innerHTML = site.scopeNote;
   }
   function renderChips() {
     const chips = [...state.filters.areas].map((a) => ({
@@ -729,7 +722,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     const next = isDark() ? "light" : "dark";
     root.setAttribute("data-theme", next);
     try {
-      window.localStorage.setItem("setd1b-theme", next);
+      window.localStorage.setItem(themeStorageKey, next);
     } catch {
       /* storage unavailable */
     }

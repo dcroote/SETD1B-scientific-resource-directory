@@ -17,22 +17,32 @@ file built in `dist/`.
 
 ## Layout
 
-| Path                                   | What it is                                                             |
-| -------------------------------------- | ---------------------------------------------------------------------- |
-| `index.html`                           | Page template, metadata and JSON-LD                                    |
-| `src/types.ts`                         | Types for curated entries, evidence and normalized resources           |
-| `src/data.ts`                          | The curated entries. One record per line keeps curation diffs readable |
-| `src/catalog.ts`                       | Normalizes raw entries and indexes publications by PMID and DOI        |
-| `src/app.ts`, `src/dom.ts`             | Directory events, tabs, filters and selection                          |
-| `src/search.ts`, `src/presentation.ts` | Search indexing, highlighting and shared display labels                |
-| `src/evidence.ts`                      | Evidence scores and application-level findings used across views       |
-| `src/details.ts`, `src/comparison.ts`  | Resource detail and comparison views                                   |
-| `src/theme.ts`, `src/main.ts`          | Browser entry points for the initial theme and directory               |
-| `src/styles.css`                       | Styles, including light and dark themes                                |
-| `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview                |
-| `scripts/check-data.test.ts`           | Integrity checks on the data                                           |
-| `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries         |
-| `scripts/search.test.ts`               | Query matching and highlighted text                                    |
+Everything specific to SETD1B lives in `content/`. The rest is the directory
+itself and names no gene, so another directory can reuse it by replacing
+`content/`.
+
+| Path                                   | What it is                                                           |
+| -------------------------------------- | -------------------------------------------------------------------- |
+| `content/config.ts`                    | Gene, title, description, organization, condition and scope note     |
+| `content/taxonomy.ts`                  | Research areas, paper groups and reagent classes                     |
+| `content/data/`                        | The curated entries, one file per kind of record, and `asOf`         |
+| `content/data.test.ts`                 | Checks on particular SETD1B records                                  |
+| `content/brand.css`                    | Brand palette, light and dark                                        |
+| `content/logo.svg`, `favicon.svg`      | Header logo and browser-tab icon                                     |
+| `examples/data.ts`                     | One record of each kind, a starting point for a new dataset          |
+| `index.html`                           | Page template; the build fills its `{{placeholders}}` from `content` |
+| `src/types.ts`                         | Types for curated entries, evidence, normalized resources and config |
+| `src/catalog.ts`                       | Normalizes raw entries and indexes publications by PMID and DOI      |
+| `src/app.ts`, `src/dom.ts`             | Directory events, tabs, filters and selection                        |
+| `src/search.ts`, `src/presentation.ts` | Search indexing, highlighting and shared display labels              |
+| `src/evidence.ts`                      | Evidence scores and application-level findings used across views     |
+| `src/details.ts`, `src/comparison.ts`  | Resource detail and comparison views                                 |
+| `src/theme.ts`, `src/main.ts`          | Browser entry points for the initial theme and directory             |
+| `src/styles.css`                       | Layout and component styles, including light and dark themes         |
+| `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview              |
+| `scripts/check-data.test.ts`           | Integrity checks on the curated and example data                     |
+| `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries       |
+| `scripts/search.test.ts`               | Query matching and highlighted text                                  |
 
 ## Working on it
 
@@ -59,14 +69,22 @@ pnpm build          # dist/index.html, the self-contained page to publish
 ```
 
 Node runs the TypeScript scripts and tests directly. The interaction tests build
-the page in memory from current source. `pnpm build` checks the types, compiles
-the browser entry points with esbuild, and inlines them and the stylesheet in
-`dist/index.html`. Open that file directly or run `pnpm serve dist` to preview it.
+the page in memory from current source. `pnpm build` checks the types, fills the
+template from `content/`, compiles the browser entry points with esbuild, and
+inlines them, the logo and the stylesheets in `dist/index.html`. The page's
+JSON-LD `dateModified` comes from `asOf` and its `theme-color` from `--bg` in
+`content/brand.css`. Open that file directly or run `pnpm serve dist` to preview it.
 
-Prettier skips `src/data.ts` to keep each curated record on one line. TypeScript,
-ESLint and the data checks still cover it.
+Prettier skips `content/data/` and `examples/data.ts` to keep each curated record
+on one line. TypeScript, ESLint and the data checks still cover them.
 
-Each reagent declares its filter class in `rclass`. An entry with no cited papers
+When entry data changes, set `asOf` in `content/data/index.ts` to the time of
+the change (UTC). Update the PubMed counts in `content/config.ts` after each new
+literature search.
+
+Each research area, paper group and reagent class used in the data must be listed
+in `content/taxonomy.ts`; TypeScript rejects any other id. Each reagent declares
+its filter class in `rclass`. An entry with no cited papers
 can omit `refs`. Put curated species on the entry
 itself. The catalog derives species for clinical papers, models with an organism,
 and antibodies with listed reactivity. Each evidence-of-use record requires an
@@ -81,7 +99,7 @@ period before proposing updates.
 Cloudflare Workers Builds runs `pnpm verify` on each production build. When
 the checks pass, Wrangler publishes `dist/` using [wrangler.jsonc](wrangler.jsonc).
 GitHub Actions also checks pull requests, runs a Wrangler deployment dry run,
-and attaches the built page to the CI run as `setd1b-directory`.
+and attaches the built page to the CI run as `directory-site`.
 
 ### One-time setup
 

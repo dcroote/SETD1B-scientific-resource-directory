@@ -1,8 +1,15 @@
+import type {
+  AREAS,
+  PAPER_GROUPS,
+  REAGENT_CLASSES,
+} from "../content/taxonomy.ts";
+
 type Doi = `10.${string}`;
 export type CitationId = number | Doi;
-export type Area =
-  "clinical" | "neuro" | "devrepro" | "bloodstress" | "mechanism" | "tools";
-export type CuratedArea = Area | "germline" | "embryo" | "blood" | "stress";
+type AreaDefinition = (typeof AREAS)[number];
+export type Area = AreaDefinition["id"];
+export type CuratedArea =
+  Area | Extract<AreaDefinition, { includes: unknown }>["includes"][number];
 export type Column =
   | "reports"
   | "studies"
@@ -12,10 +19,9 @@ export type Column =
   | "patient"
   | "reagents"
   | "data";
-export type PaperGroup = "disorder" | "cohort" | "biology";
+export type PaperGroup = keyof typeof PAPER_GROUPS;
 export type Access = "repository" | "vendor" | "open" | "clinician" | "authors";
-export type ReagentClass =
-  "rnai" | "crispr" | "expr" | "qpcr" | "insitu" | "other";
+export type ReagentClass = keyof typeof REAGENT_CLASSES;
 export type Contact = [name: string, email: string];
 export type UseStatus =
   "verified" | "listed" | "partial" | "unchecked" | "abstract";
@@ -34,7 +40,8 @@ export interface Use {
   lab?: string;
   note?: string;
   ko?: boolean;
-  setd1b?: boolean;
+  /** The paper studies the directory's gene itself, not only uses the item. */
+  aboutGene?: boolean;
   flag?: string;
 }
 interface Entry {
@@ -147,9 +154,6 @@ export interface Partner extends Entry {
   url: string;
 }
 export interface DirectoryData {
-  AREAS: { id: Area; name: string; short: string }[];
-  COLS: { id: Column; name: string }[];
-  GROUPS: Record<PaperGroup, string>;
   papers: Paper[];
   models: Model[];
   datasets: Dataset[];
@@ -160,8 +164,21 @@ export interface DirectoryData {
   partners: Partner[];
   gaps: Gap[];
   citationStubs: Publication[];
+  /** UTC time of the last change to entry data. */
   asOf: string;
-  uncurated: { cancer: number; other: number; totalPubmed: number };
+}
+export interface SiteConfig {
+  /** Gene symbol as written for the human gene, e.g. "SETD1B". */
+  gene: string;
+  title: string;
+  description: string;
+  organization: { name: string; url: string };
+  /** The condition the directory is about, for the page's structured data. */
+  condition?: { name: string; alternateName?: string; omim?: string };
+  pubmedUrl: string;
+  /** HTML shown below the table about what the directory leaves out. */
+  scopeNote: string;
+  targetAntibodyLabel: string;
 }
 export type RawResource =
   | Paper

@@ -1,6 +1,8 @@
+import { AREAS, PAPER_GROUPS } from "../content/taxonomy.ts";
 import type {
   Area,
   CitationId,
+  Column,
   Publication,
   CuratedArea,
   DirectoryData,
@@ -8,6 +10,17 @@ import type {
   RawResource,
   Resource,
 } from "./types.ts";
+
+export const COLUMNS = [
+  "reports",
+  "studies",
+  "mouse",
+  "organisms",
+  "cells",
+  "patient",
+  "reagents",
+  "data",
+] as const satisfies readonly Column[];
 
 export const SPECIES_ORDER = [
   "Human",
@@ -25,7 +38,7 @@ const speciesByName = new Map(
 );
 
 function deriveSpecies(resource: RawResource): string[] {
-  if (resource.type === "paper" && resource.group !== "biology")
+  if (resource.type === "paper" && PAPER_GROUPS[resource.group].clinical)
     return ["Human"];
   if (resource.type === "model") {
     const firstWord = resource.organism.split(" ", 1)[0]?.toLowerCase() ?? "";
@@ -41,17 +54,19 @@ function deriveSpecies(resource: RawResource): string[] {
   return [];
 }
 
+// Each research area files its own id and any finer-grained ids it includes.
+const areaByCuratedId = new Map<CuratedArea, Area>(
+  AREAS.flatMap((area) => [
+    [area.id, area.id] as const,
+    ...("includes" in area
+      ? area.includes.map((id) => [id, area.id] as const)
+      : []),
+  ]),
+);
 function areaOf(id: CuratedArea): Area {
-  switch (id) {
-    case "germline":
-    case "embryo":
-      return "devrepro";
-    case "blood":
-    case "stress":
-      return "bloodstress";
-    default:
-      return id;
-  }
+  const area = areaByCuratedId.get(id);
+  if (!area) throw new Error("Unknown research area: " + id);
+  return area;
 }
 const areasOf = (areas: CuratedArea[]) => [...new Set(areas.map(areaOf))];
 
@@ -59,9 +74,9 @@ function normalize<T extends RawResource>(entry: T): Normalized<T>;
 function normalize(entry: RawResource): Normalized<RawResource> {
   const col =
     entry.type === "paper"
-      ? entry.group === "biology"
-        ? "studies"
-        : "reports"
+      ? PAPER_GROUPS[entry.group].clinical
+        ? "reports"
+        : "studies"
       : entry.col;
   return {
     ...entry,
@@ -123,8 +138,8 @@ export function createCatalog(data: DirectoryData) {
     ...gaps,
   ];
   const citation = indexPublications(papers, data.citationStubs);
-  const areasById = new Map<string, (typeof data.AREAS)[number]>(
-    data.AREAS.map((a) => [a.id, a]),
+  const areasById = new Map<string, (typeof AREAS)[number]>(
+    AREAS.map((a) => [a.id, a]),
   );
   function area(id: string) {
     const label = areasById.get(id);
@@ -154,11 +169,9 @@ export function createCatalog(data: DirectoryData) {
     return { linked, same };
   }
   return {
-    AREAS: data.AREAS,
-    COLS: data.COLS,
-    GROUPS: data.GROUPS,
+    AREAS,
     asOf: data.asOf,
-    uncurated: data.uncurated,
+    fullTextPapers: papers.filter((paper) => paper.fulltext === true).length,
     all,
     papers,
     models,

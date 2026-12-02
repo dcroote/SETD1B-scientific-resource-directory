@@ -10,11 +10,11 @@
   },
   "scripts": {
     "build": "pnpm run typecheck && node scripts/build.ts",
-    "check:data": "node --test scripts/check-data.test.ts",
+    "check:data": "node --test scripts/check-data.test.ts content/data.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "pnpm run lint:ts && pnpm run lint:css && pnpm run lint:html",
-    "lint:css": "stylelint \"src/**/*.css\"",
+    "lint:css": "stylelint \"src/**/*.css\" \"content/**/*.css\"",
     "lint:html": "html-validate index.html",
     "lint:ts": "eslint .",
     "serve": "node scripts/serve.ts",

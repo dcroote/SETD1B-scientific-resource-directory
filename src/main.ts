@@ -1,4 +1,4 @@
-import { createDirectoryData } from "./data.ts";
+import { createDirectoryData } from "../content/data/index.ts";
 import { createCatalog } from "./catalog.ts";
 import { startDirectory } from "./app.ts";
 

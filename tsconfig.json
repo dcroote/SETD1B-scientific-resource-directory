@@ -14,5 +14,11 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "eslint.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "content/**/*.ts",
+    "scripts/**/*.ts",
+    "examples/**/*.ts",
+    "eslint.config.ts"
+  ]
 }

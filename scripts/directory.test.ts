@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { buildPage } from "./build.ts";
+import { buildPage, renderTemplate } from "./build.ts";
+import { site, themeStorageKey } from "../content/config.ts";
+import { createDirectoryData } from "../content/data/index.ts";
+import { AREAS } from "../content/taxonomy.ts";
 import { createCatalog } from "../src/catalog.ts";
-import { createDirectoryData } from "../src/data.ts";
 import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
 import type { DirectoryData } from "../src/types.ts";
 
 const builtPage = await buildPage();
-const template = await readFile(
-  new URL("../index.html", import.meta.url),
-  "utf8",
-);
+const template = await renderTemplate();
+const area = AREAS[0].id;
 const publishedCatalog = createCatalog(createDirectoryData());
 
 interface SavedPreferences {
@@ -30,7 +29,7 @@ function openPage(
     url: "https://directory.test/",
     runScripts: "dangerously",
     beforeParse(window) {
-      if (theme) window.localStorage.setItem("setd1b-theme", theme);
+      if (theme) window.localStorage.setItem(themeStorageKey, theme);
       if (sort !== undefined)
         window.localStorage.setItem("hub-state", JSON.stringify({ sort }));
       window.matchMedia = (media) =>
@@ -110,6 +109,21 @@ test("the published page inlines its assets and restores the saved theme before 
   );
 });
 
+test("the built page takes its metadata from the site config and its date from the data", (t) => {
+  const { document, catalog } = openDirectory(t);
+  assert.doesNotMatch(builtPage, /\{\{\w+\}\}/, "unfilled placeholder");
+  assert.equal(document.title, site.title);
+  assert.equal(element(document, "h1").textContent, site.title);
+  const structured = JSON.parse(
+    element(document, 'script[type="application/ld+json"]').textContent,
+  ) as { name: string; dateModified: string };
+  assert.equal(structured.name, site.title);
+  assert.equal(
+    new Date(structured.dateModified).toISOString(),
+    new Date(catalog.asOf).toISOString(),
+  );
+});
+
 test("the directory restores a valid saved sort and falls back for an unknown sort", (t) => {
   const header = (document: Document, key: string) =>
     element(document, `th[data-sort="${key}"]`).getAttribute("aria-sort");
@@ -135,7 +149,7 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
       name: "Uncited model fixture",
       what: "Model without a linked publication",
       organism: "Mouse",
-      areas: ["tools"],
+      areas: [area],
       access: "open",
       url: "https://directory.test/model",
     }),
@@ -174,7 +188,7 @@ test("a newly curated dataset participates in the All and Datasets species filte
       id,
       type: "dataset",
       name: "Dataset with a new species",
-      areas: ["tools"],
+      areas: [area],
       species: [species],
       access: "open",
     }),
@@ -210,7 +224,7 @@ test("each resource appears on the tab for its catalog type", (t) => {
       type: "reference",
       rclass: "tool",
       name: "Reclassified tool fixture",
-      areas: ["tools"],
+      areas: [area],
       species: ["Human"],
       access: "open",
     }),
