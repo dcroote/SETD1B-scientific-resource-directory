@@ -18,8 +18,8 @@ file built in `dist/`.
 ## Layout
 
 Everything specific to SETD1B lives in `content/`. The rest is the directory
-itself and names no gene, so another directory can reuse it by replacing
-`content/`.
+itself and names no gene (a test enforces this), so another directory can
+reuse it by replacing `content/`.
 
 | Path                                   | What it is                                                           |
 | -------------------------------------- | -------------------------------------------------------------------- |
@@ -43,6 +43,7 @@ itself and names no gene, so another directory can reuse it by replacing
 | `scripts/check-data.test.ts`           | Integrity checks on the curated and example data                     |
 | `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries       |
 | `scripts/search.test.ts`               | Query matching and highlighted text                                  |
+| `scripts/content-boundary.test.ts`     | Fails if the gene is named anywhere outside `content/`               |
 
 ## Working on it
 

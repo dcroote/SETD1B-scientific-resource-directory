@@ -168,7 +168,7 @@ export interface DirectoryData {
   asOf: string;
 }
 export interface SiteConfig {
-  /** Gene symbol as written for the human gene, e.g. "SETD1B". */
+  /** Official symbol of the human gene, as the directory writes it. */
   gene: string;
   title: string;
   description: string;
