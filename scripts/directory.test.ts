@@ -1,20 +1,26 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { buildPage } from "./build.ts";
+import { buildPage, renderTemplate } from "./build.ts";
+import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
-import { createDirectoryData } from "../src/data.ts";
 import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
+import { STATE_KEY, THEME_KEY } from "../src/storage.ts";
 import type { DirectoryData } from "../src/types.ts";
+import {
+  area,
+  fixtureAntibody,
+  fixtureDataset,
+  fixturePaper,
+  fixtureReagent,
+  reagentClass,
+} from "./fixtures.ts";
 
 const builtPage = await buildPage();
-const template = await readFile(
-  new URL("../index.html", import.meta.url),
-  "utf8",
-);
-const publishedCatalog = createCatalog(createDirectoryData());
+const template = await renderTemplate();
+const { site } = content;
+const publishedCatalog = createCatalog(content);
 
 interface SavedPreferences {
   sort?: unknown;
@@ -30,9 +36,9 @@ function openPage(
     url: "https://directory.test/",
     runScripts: "dangerously",
     beforeParse(window) {
-      if (theme) window.localStorage.setItem("setd1b-theme", theme);
+      if (theme) window.localStorage.setItem(THEME_KEY, theme);
       if (sort !== undefined)
-        window.localStorage.setItem("hub-state", JSON.stringify({ sort }));
+        window.localStorage.setItem(STATE_KEY, JSON.stringify({ sort }));
       window.matchMedia = (media) =>
         Object.assign(new window.EventTarget(), {
           media,
@@ -62,12 +68,28 @@ function openWithEntry(
   t: TestContext,
   addEntry: (data: DirectoryData) => void,
 ) {
-  const data = createDirectoryData();
+  const data = structuredClone(content.data);
   addEntry(data);
-  const catalog = createCatalog(data);
+  const catalog = createCatalog({ ...content, data });
   const document = openPage(t, template);
   startDirectory(catalog, document);
   return { document, catalog };
+}
+
+// Papers, antibodies and other reagents in two species, for tests of tabs and filters.
+function addFilterFixtures(data: DirectoryData) {
+  data.papers.push(
+    fixturePaper("p-fixture-mouse", 99000601, ["Mouse"]),
+    fixturePaper("p-fixture-human", 99000602, ["Human"]),
+  );
+  data.antibodies.push(
+    fixtureAntibody("a-fixture-human", "Human"),
+    fixtureAntibody("a-fixture-mouse", "Mouse"),
+  );
+  data.reagents.push(
+    fixtureReagent("rg-fixture-human", ["Human"]),
+    fixtureReagent("rg-fixture-mouse", ["Mouse"]),
+  );
 }
 
 function rowIds(document: Document) {
@@ -110,6 +132,21 @@ test("the published page inlines its assets and restores the saved theme before 
   );
 });
 
+test("the built page takes its metadata from the site config and its date from the data", (t) => {
+  const { document, catalog } = openDirectory(t);
+  assert.doesNotMatch(builtPage, /\{\{\w+\}\}/, "unfilled placeholder");
+  assert.equal(document.title, site.title);
+  assert.equal(element(document, "h1").textContent, site.title);
+  const structured = JSON.parse(
+    element(document, 'script[type="application/ld+json"]').textContent,
+  ) as { name: string; dateModified: string };
+  assert.equal(structured.name, site.title);
+  assert.equal(
+    new Date(structured.dateModified).toISOString(),
+    new Date(catalog.asOf).toISOString(),
+  );
+});
+
 test("the directory restores a valid saved sort and falls back for an unknown sort", (t) => {
   const header = (document: Document, key: string) =>
     element(document, `th[data-sort="${key}"]`).getAttribute("aria-sort");
@@ -128,14 +165,13 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
   const { document, catalog } = openWithEntry(t, (data) =>
     data.models.push({
       plain: "Uncited model fixture",
-      col: "mouse",
       where: "Fixture repository",
       id: "m-test-uncited",
       type: "model",
       name: "Uncited model fixture",
       what: "Model without a linked publication",
       organism: "Mouse",
-      areas: ["tools"],
+      areas: [area],
       access: "open",
       url: "https://directory.test/model",
     }),
@@ -168,13 +204,12 @@ test("a newly curated dataset participates in the All and Datasets species filte
   const { document } = openWithEntry(t, (data) =>
     data.datasets.push({
       what: "Dataset fixture",
-      col: "data",
       where: "Fixture repository",
       url: "https://directory.test/dataset",
       id,
       type: "dataset",
       name: "Dataset with a new species",
-      areas: ["tools"],
+      areas: [area],
       species: [species],
       access: "open",
     }),
@@ -203,14 +238,13 @@ test("each resource appears on the tab for its catalog type", (t) => {
   const { document, catalog } = openWithEntry(t, (data) =>
     data.references.push({
       what: "Reference fixture",
-      col: "data",
       where: "Fixture registry",
       url: "https://directory.test/reference",
       id: "r-test-reclassified",
       type: "reference",
       rclass: "tool",
       name: "Reclassified tool fixture",
-      areas: ["tools"],
+      areas: [area],
       species: ["Human"],
       access: "open",
     }),
@@ -235,7 +269,7 @@ test("each resource appears on the tab for its catalog type", (t) => {
 });
 
 test("a tab card predicts its row count when switching clears a filter", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-rtype-antibody", "input").click();
   assert.equal(rowIds(document).length, catalog.antibodies.length);
@@ -249,7 +283,7 @@ test("a tab card predicts its row count when switching clears a filter", (t) => 
 });
 
 test("switching tabs keeps a shared species filter and drops only the reagent filter", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-rtype-antibody", "input").click();
   element(document, "#f-sp-Mouse", "input").click();
@@ -261,6 +295,7 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
   const expected = Array.from(catalog.papers)
     .filter((paper) => paper.species.includes("Mouse"))
     .map((paper) => paper.id);
+  assert.ok(expected.includes("p-fixture-mouse"));
   assert.deepEqual(rowIds(document).sort(), expected.sort());
   assert.equal(advertised, expected.length);
 
@@ -269,32 +304,33 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
 });
 
 test("facet options count other filters and combine selections within their own group", (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
   element(document, "#f-sp-Human", "input").click();
   element(document, "#f-rtype-antibody", "input").click();
 
-  const expression = element(document, "#f-rtype-expr", "input");
-  const humanConstructs = catalog.reagents.filter(
-    (r) => r.rclass === "expr" && r.species.includes("Human"),
+  const optionId = `f-rtype-${reagentClass}`;
+  const humanOfClass = catalog.reagents.filter(
+    (r) => r.rclass === reagentClass && r.species.includes("Human"),
   );
+  assert.ok(humanOfClass.some((r) => r.id === "rg-fixture-human"));
   assert.equal(
-    Number(element(document, 'label[for="f-rtype-expr"] .n').textContent),
-    humanConstructs.length,
+    Number(element(document, `label[for="${optionId}"] .n`).textContent),
+    humanOfClass.length,
   );
-  expression.click();
+  element(document, "#" + optionId, "input").click();
   const expected = [
     ...catalog.antibodies.filter((r) => r.species.includes("Human")),
-    ...humanConstructs,
+    ...humanOfClass,
   ];
   assert.deepEqual(rowIds(document).sort(), expected.map((r) => r.id).sort());
 });
 
 test("keyboard tab navigation retains the search when a filter is cleared", async (t) => {
-  const { document, catalog } = openDirectory(t);
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
   const window = document.defaultView;
   const query = element(document, "#q", "input");
-  const paper = catalog.papers.find((r) => r.pmid);
+  const paper = catalog.papers.find((r) => r.id === "p-fixture-mouse");
   assert.ok(paper?.pmid);
   assert.ok(window);
   const searched = new Promise<void>((resolve) => {
@@ -330,12 +366,14 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
 });
 test("resources citing the same publication by PMID and DOI link to each other", (t) => {
   const { document } = openWithEntry(t, (data) => {
-    const paper = data.papers.find((p) => p.pmid !== null && p.doi);
-    const dataset = data.datasets[0];
-    assert.ok(dataset && paper?.pmid && paper.doi);
+    const paper = {
+      ...fixturePaper("p-fixture-both", 99000701),
+      doi: "10.5555/fixture-both",
+    } as const;
+    data.papers.push(paper);
     data.datasets.push(
-      { ...dataset, id: "d-test-pmid", refs: [paper.pmid] },
-      { ...dataset, id: "d-test-doi", refs: [paper.doi] },
+      { ...fixtureDataset("d-test-pmid"), refs: [paper.pmid] },
+      { ...fixtureDataset("d-test-doi"), refs: [paper.doi] },
     );
   });
   for (const [from, to] of [
@@ -357,9 +395,9 @@ test("resources citing the same publication by PMID and DOI link to each other",
 
 test("application evidence agrees across the table, details and a mixed comparison", (t) => {
   const id = "a-review-fixture";
-  const { document, catalog } = openWithEntry(t, (data) => {
-    const antibody = data.antibodies[0];
-    assert.ok(antibody);
+  const paperId = "p-fixture-compared";
+  const { document } = openWithEntry(t, (data) => {
+    data.papers.push(fixturePaper(paperId, 99000801));
     const use = {
       au: "Test A",
       year: 2026,
@@ -367,8 +405,7 @@ test("application evidence agrees across the table, details and a mixed comparis
       src: "Fixture",
     };
     data.antibodies.push({
-      ...antibody,
-      id,
+      ...fixtureAntibody(id),
       apps: "IHC IP IF ELISA",
       citedApps: "IHC IP",
       uses: [
@@ -396,10 +433,8 @@ test("application evidence agrees across the table, details and a mixed comparis
   button.click();
   assert.deepEqual(badges(element(document, "#drawer")), expected);
   element(document, "#d-close").click();
-  const paper = catalog.papers[0];
-  assert.ok(paper);
   element(document, `#rows [data-pick="${id}"]`).click();
-  element(document, `#rows [data-pick="${paper.id}"]`).click();
+  element(document, `#rows [data-pick="${paperId}"]`).click();
   element(document, "#tray-go").click();
   const rows = [...document.querySelectorAll(".cmp tbody tr")];
   for (const [app, text, cls] of [
@@ -424,4 +459,62 @@ test("application evidence agrees across the table, details and a mixed comparis
       app,
     );
   }
+});
+
+test("each gene-specific field on the page names the configured gene", (t) => {
+  const gene = site.gene;
+  const { document } = openWithEntry(t, (data) =>
+    data.antibodies.push(
+      { ...fixtureAntibody("a-fixture-cited"), citeab: 2 },
+      fixtureAntibody("a-fixture-unused"),
+      {
+        ...fixtureAntibody("a-fixture-ko"),
+        uses: [
+          {
+            status: "verified",
+            au: "Fixture A",
+            year: 2026,
+            jr: "Fixture journal",
+            app: "WB",
+            ko: true,
+            src: "Fixture",
+          },
+        ],
+      },
+      { ...fixtureAntibody("a-fixture-target"), target: "Fixture mark" },
+    ),
+  );
+  const text = (selector: string) => element(document, selector).textContent;
+  assert.match(text("caption"), new RegExp(`^\\s*${gene} resources`));
+  const noscript = text("noscript");
+  assert.ok(noscript.includes(`>${gene} on PubMed<`), noscript);
+  assert.ok(noscript.includes(`href="${site.pubmedUrl}"`), noscript);
+  assert.equal(element(document, "#uncurated").innerHTML, site.scopeNote);
+
+  const row = (id: string) => {
+    const button = element(document, `#rows [data-open="${id}"]`, "button");
+    const tr = button.closest("tr");
+    assert.ok(tr);
+    return { button, text: tr.textContent };
+  };
+  assert.ok(row("a-fixture-cited").button.textContent.includes(`anti-${gene}`));
+  assert.ok(row("a-fixture-target").text.includes(site.targetAntibodyLabel));
+  assert.ok(
+    row("a-fixture-target").button.textContent.includes("anti-Fixture mark"),
+  );
+
+  const drawer = (id: string) => {
+    row(id).button.click();
+    const body = element(document, "#drawer");
+    const html = body.innerHTML;
+    element(document, "#d-close").click();
+    return html;
+  };
+  assert.ok(
+    drawer("a-fixture-cited").includes(
+      `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`,
+    ),
+  );
+  assert.ok(drawer("a-fixture-unused").includes(`full-text ${gene} papers`));
+  assert.ok(drawer("a-fixture-ko").includes(`loss of ${gene}`));
 });

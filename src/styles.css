@@ -1,25 +1,12 @@
-/* SETD1B Scientific Resource Directory
-   Layout: Foundation wordmark band; intro and search; below it a filterable resource table, with count cards as its tabs, and a compare tray.
-   Palette sampled from setd1bresearch.org: warm paper ground, charcoal ink, gold-brown link accent.
+/* Scientific resource directory
+   Layout: wordmark band; intro and search; below it a filterable resource table, with count cards as its tabs, and a compare tray.
+   Palette: the build places the brand colors from `palette` in the content folder's config.ts before this file.
    Theme: follows the OS setting; data-theme="light|dark" on <html> (set by the toggle or the host) overrides it. */
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(#f9f6f2, #1a1714);
-  --bg-top: light-dark(#fdfbf8, #1d1a16);
-  --bg-bottom: light-dark(#f6f2ee, #171512);
-  --surface: light-dark(#fffdfa, #221e1a);
-  --sunk: light-dark(#f1ece5, #2a2520);
-  --line: light-dark(#e3dbd0, #3a332c);
-  --ink: light-dark(#262626, #ece6dd);
-  --heading: light-dark(#1d1d1d, #f6f1ea);
-  --muted: light-dark(#6a6259, #a99f93);
-  --accent: light-dark(#76602a, #d3b46e);
-  --accent-ink: light-dark(#fff, #1a1714);
-  --accent-soft: light-dark(#efe6d2, #3a301c);
   --gap: light-dark(#9a3b2b, #ec907c);
   --gap-soft: light-dark(#f5e1da, #3d231c);
-  --mark: light-dark(#f3e3b8, #4a3b17);
   --ev-strong: light-dark(#2f6b45, #86c79b);
   --t-dataset: light-dark(#1f6274, #86c3d4);
   --t-service: light-dark(#5a5a8c, #b3b3e3);
@@ -185,7 +172,7 @@ noscript p {
   background: var(--surface);
 }
 
-/* wordmark band, echoing the Foundation logo */
+/* wordmark band: the organization logo from content/logo.svg */
 .mast .wrap {
   display: flex;
   flex-wrap: wrap;

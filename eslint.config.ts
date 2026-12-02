@@ -3,7 +3,7 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  { ignores: ["dist/", "node_modules/", ".wrangler/"] },
+  { ignores: ["dist/", "dist-example/", "node_modules/", ".wrangler/"] },
   {
     files: ["**/*.ts"],
     languageOptions: {
@@ -15,7 +15,7 @@ export default defineConfig([
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],
   },
   {
-    files: ["scripts/**/*.test.ts"],
+    files: ["**/*.test.ts"],
     rules: {
       // The Node test runner schedules top-level tests after the file registers them.
       "@typescript-eslint/no-floating-promises": [
@@ -23,6 +23,7 @@ export default defineConfig([
         {
           allowForKnownSafeCalls: [
             { from: "package", package: "@types/node", name: "test" },
+            { from: "package", package: "@types/node", name: "describe" },
           ],
         },
       ],

@@ -71,7 +71,7 @@ export const titleOf = (r: Resource) =>
   r.type === "paper"
     ? r.title
     : r.type === "antibody"
-      ? `${r.brand} anti-${r.target || "SETD1B"} ${r.name}`
+      ? `${r.brand} anti-${r.antigen} ${r.name}`
       : strip(r.name);
 export const displayTitle = (r: Resource) =>
   r.type === "model" ? r.name : esc(titleOf(r));

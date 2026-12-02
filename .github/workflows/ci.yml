@@ -39,8 +39,16 @@ jobs:
       - name: Test the directory
         run: pnpm test
 
+      # The example directory (examples/content/) has a different taxonomy and a made-up
+      # gene, so these steps catch engine code that assumes SETD1B content.
+      - name: Test the example directory
+        run: pnpm test:example
+
       - name: Typecheck all sources and build the site
         run: pnpm build
+
+      - name: Build the example directory
+        run: pnpm build:example
 
       - name: Check Cloudflare deployment configuration
         run: pnpm exec wrangler deploy --dry-run
@@ -48,7 +56,7 @@ jobs:
       - name: Upload built site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: setd1b-directory
+          name: directory-site
           path: dist/
           if-no-files-found: error
           retention-days: 14

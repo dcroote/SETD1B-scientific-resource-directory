@@ -1,21 +1,14 @@
+import type { taxonomy } from "#content/taxonomy.ts";
+
 type Doi = `10.${string}`;
 export type CitationId = number | Doi;
-export type Area =
-  "clinical" | "neuro" | "devrepro" | "bloodstress" | "mechanism" | "tools";
-export type CuratedArea = Area | "germline" | "embryo" | "blood" | "stress";
-export type Column =
-  | "reports"
-  | "studies"
-  | "mouse"
-  | "organisms"
-  | "cells"
-  | "patient"
-  | "reagents"
-  | "data";
-export type PaperGroup = "disorder" | "cohort" | "biology";
+// The literal ids in the taxonomy, so TypeScript can check the ids in each record.
+type ContentTaxonomy = typeof taxonomy;
+export type Area = ContentTaxonomy["areas"][number]["id"];
+export type CuratedArea = Area | keyof ContentTaxonomy["areaAliases"];
+export type PaperGroup = keyof ContentTaxonomy["paperGroups"];
 export type Access = "repository" | "vendor" | "open" | "clinician" | "authors";
-export type ReagentClass =
-  "rnai" | "crispr" | "expr" | "qpcr" | "insitu" | "other";
+export type ReagentClass = keyof ContentTaxonomy["reagentClasses"];
 export type Contact = [name: string, email: string];
 export type UseStatus =
   "verified" | "listed" | "partial" | "unchecked" | "abstract";
@@ -34,7 +27,8 @@ export interface Use {
   lab?: string;
   note?: string;
   ko?: boolean;
-  setd1b?: boolean;
+  /** The paper studies the directory's gene itself, not only uses the item. */
+  aboutGene?: boolean;
   flag?: string;
 }
 interface Entry {
@@ -72,7 +66,6 @@ export type Paper = Entry &
   };
 interface Listed extends Entry {
   name: string;
-  col: Column;
   access: Access;
   where: string;
   note?: string;
@@ -137,19 +130,9 @@ export interface Gap extends Entry {
   type: "gap";
   name: string;
   what: string;
-  col: Column;
   urlLabel?: string;
 }
-export interface Partner extends Entry {
-  type: "org";
-  name: string;
-  what: string;
-  url: string;
-}
 export interface DirectoryData {
-  AREAS: { id: Area; name: string; short: string }[];
-  COLS: { id: Column; name: string }[];
-  GROUPS: Record<PaperGroup, string>;
   papers: Paper[];
   models: Model[];
   datasets: Dataset[];
@@ -157,11 +140,61 @@ export interface DirectoryData {
   reagents: Reagent[];
   references: (Reference | Service | Tool)[];
   services: Service[];
-  partners: Partner[];
   gaps: Gap[];
   citationStubs: Publication[];
+  /** UTC time of the last change to entry data. */
   asOf: string;
-  uncurated: { cancer: number; other: number; totalPubmed: number };
+}
+export interface SiteConfig {
+  /** Official symbol of the human gene, as the directory writes it. */
+  gene: string;
+  title: string;
+  description: string;
+  organization: { name: string; url: string };
+  /** The condition the directory is about, for the page's structured data. */
+  condition?: { name: string; alternateName?: string; omim?: string };
+  pubmedUrl: string;
+  /** HTML shown below the table about what the directory leaves out. */
+  scopeNote: string;
+  targetAntibodyLabel: string;
+  /** Brand colors as [light theme, dark theme]. The page's theme-color is `bg`. */
+  palette: Record<BrandColor, readonly [light: string, dark: string]>;
+}
+export type BrandColor =
+  | "bg"
+  | "bg-top"
+  | "bg-bottom"
+  | "surface"
+  | "sunk"
+  | "line"
+  | "ink"
+  | "heading"
+  | "muted"
+  | "accent"
+  | "accent-ink"
+  | "accent-soft"
+  | "mark";
+/** The shape of content/taxonomy.ts. */
+export interface Taxonomy {
+  readonly areas: readonly {
+    readonly id: Area;
+    readonly name: string;
+    readonly short: string;
+  }[];
+  readonly areaAliases: Readonly<Record<string, Area>>;
+  readonly paperGroups: Readonly<
+    Record<PaperGroup, { readonly name: string; readonly clinical: boolean }>
+  >;
+  /** `antibody` is taken: the Reagent type filter lists antibodies under it. */
+  readonly reagentClasses: Readonly<Record<ReagentClass, string>> & {
+    readonly antibody?: never;
+  };
+}
+/** What a content folder's index.ts exports as `content`. */
+export interface Content {
+  site: SiteConfig;
+  taxonomy: Taxonomy;
+  data: DirectoryData;
 }
 export type RawResource =
   | Paper
@@ -175,11 +208,13 @@ export type RawResource =
   | Gap;
 interface CatalogFields {
   areas: Area[];
-  col: Column;
   refs: CitationId[];
   species: string[];
 }
+// Antibodies also name what they detect: their `target`, or else the directory's gene.
 export type Normalized<T extends RawResource> = T extends RawResource
-  ? Omit<T, keyof CatalogFields> & CatalogFields
+  ? Omit<T, keyof CatalogFields> &
+      CatalogFields &
+      (T extends Antibody ? { antigen: string } : unknown)
   : never;
 export type Resource = Normalized<RawResource>;

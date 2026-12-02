@@ -1,14 +1,44 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
+import { content } from "#content/index.ts";
+import { fill, paletteCss, placeholders } from "./page.ts";
 
 const root = new URL("../", import.meta.url);
+// The content folder this build uses. `#content/*` resolves to content/ unless Node runs
+// with an import condition from package.json, such as --conditions=example.
+const contentDir = new URL(".", import.meta.resolve("#content/index.ts"));
+
+// Resolve the browser code's `#content/*` imports to the same folder as this script's.
+const contentImports: Plugin = {
+  name: "content-imports",
+  setup(build) {
+    build.onResolve({ filter: /^#content\// }, ({ path }) => ({
+      path: fileURLToPath(new URL(path.slice("#content/".length), contentDir)),
+    }));
+  },
+};
+
+const read = (path: string) => readFile(new URL(path, root), "utf8");
+const readContent = (path: string) =>
+  readFile(new URL(path, contentDir), "utf8");
+
+// index.html with its placeholders filled, still linking its scripts and stylesheet.
+export async function renderTemplate(): Promise<string> {
+  const [template, logo, favicon] = await Promise.all([
+    read("index.html"),
+    readContent("logo.svg"),
+    readContent("favicon.svg"),
+  ]);
+  const { site, data } = content;
+  return fill(template, placeholders(site, data.asOf, { logo, favicon }));
+}
 
 export async function buildPage(): Promise<string> {
   const [template, css, result] = await Promise.all([
-    readFile(new URL("index.html", root), "utf8"),
-    readFile(new URL("src/styles.css", root), "utf8"),
+    renderTemplate(),
+    read("src/styles.css"),
     build({
       absWorkingDir: fileURLToPath(root),
       entryPoints: ["src/theme.ts", "src/main.ts"],
@@ -20,6 +50,7 @@ export async function buildPage(): Promise<string> {
       outdir: "dist",
       write: false,
       legalComments: "none",
+      plugins: [contentImports],
     }),
   ]);
   let html = template;
@@ -41,7 +72,7 @@ export async function buildPage(): Promise<string> {
   inline(
     /<link rel="stylesheet" href="\.\/src\/styles\.css"\s*\/?>/,
     "style",
-    css,
+    paletteCss(content.site.palette) + "\n" + css,
   );
   for (const output of result.outputFiles) {
     const name = basename(output.path, ".js") + ".ts";
@@ -49,11 +80,13 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
+// Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
+  const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
   const html = await buildPage();
-  await mkdir(new URL("dist/", root), { recursive: true });
-  await writeFile(new URL("dist/index.html", root), html);
+  await mkdir(new URL(out, root), { recursive: true });
+  await writeFile(new URL(out + "index.html", root), html);
   console.log(
-    `dist/index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
+    `${out}index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
   );
 }

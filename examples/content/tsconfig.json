@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "customConditions": ["example"]
+  },
+  "include": ["**/*.ts", "../../src/**/*.ts", "../../scripts/**/*.ts"]
+}

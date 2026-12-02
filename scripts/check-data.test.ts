@@ -1,13 +1,13 @@
-// Integrity checks on the directory's data (src/data.ts).
+// Integrity checks that apply to any directory's data. They run on content/data/ and, in
+// pnpm test:example, on examples/content/data/. Checks about particular records belong in
+// content/data.test.ts.
 // Run with `pnpm test`. These catch mistakes the page would render silently.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createDirectoryData } from "../src/data.ts";
+import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import type { Publication } from "../src/types.ts";
-
-const catalog = createCatalog(createDirectoryData());
+import { fixturePaper } from "./fixtures.ts";
 
 const TYPES = new Set([
   "paper",
@@ -31,6 +31,12 @@ const USE_STATUS = new Set([
 const problems = (label: string, list: string[]) =>
   assert.equal(list.length, 0, `${label}:\n  ${list.join("\n  ")}`);
 
+const catalog = createCatalog(content);
+// A copy of the directory's data for a test to change, and the catalog made from it.
+const editableData = () => structuredClone(content.data);
+const catalogOf = (data: typeof content.data) =>
+  createCatalog({ ...content, data });
+
 test("every entry has a unique id", () => {
   const seen = new Set<string>();
   problems(
@@ -49,7 +55,7 @@ test("every entry has a known type", () => {
 });
 
 test("every entry has at least one research area, all known", () => {
-  const areas = new Set(catalog.AREAS.map((a) => a.id));
+  const areas = new Set(catalog.taxonomy.areas.map((a) => a.id));
   problems(
     "bad areas",
     catalog.all
@@ -60,14 +66,6 @@ test("every entry has at least one research area, all known", () => {
           r.areas.some((a) => !areas.has(a)),
       )
       .map((r) => `${r.id}: ${JSON.stringify(r.areas)}`),
-  );
-});
-
-test("every entry sits in a known At a glance column", () => {
-  const cols = new Set(catalog.COLS.map((c) => c.id));
-  problems(
-    "unknown columns",
-    catalog.all.filter((r) => !cols.has(r.col)).map((r) => `${r.id}: ${r.col}`),
   );
 });
 
@@ -90,13 +88,6 @@ test("all records have species metadata for the directory-wide Species filter", 
       )
       .map((r) => `${r.id}: ${JSON.stringify(r.species)}`),
   );
-});
-
-test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
-  const typeOf = (id: string) => catalog.all.find((r) => r.id === id)?.type;
-  assert.equal(typeOf("r-registry"), "reference");
-  assert.equal(typeOf("d-episig"), "dataset");
-  assert.equal(typeOf("r-episig"), undefined);
 });
 
 test("every citation in refs resolves to a publication", () => {
@@ -150,26 +141,14 @@ test("entry links use https", () => {
   );
 });
 
-// Update both timestamps whenever entry data changes.
-test("asOf matches the JSON-LD dateModified", () => {
-  const asOf = new Date(catalog.asOf);
+test("asOf is a date", () => {
   assert.ok(
-    !Number.isNaN(asOf.getTime()),
+    !Number.isNaN(new Date(catalog.asOf).getTime()),
     `asOf is not a date: ${catalog.asOf}`,
-  );
-  const m = readFileSync(
-    new URL("../index.html", import.meta.url),
-    "utf8",
-  ).match(/"dateModified":\s*"([^"]+)"/);
-  assert.ok(m?.[1], "index.html has no JSON-LD dateModified");
-  assert.equal(
-    new Date(m[1]).toISOString(),
-    asOf.toISOString(),
-    "Update asOf in src/data.ts and dateModified in index.html together",
   );
 });
 test("a reference-only publication resolves by both its PMID and DOI", () => {
-  const data = createDirectoryData();
+  const data = editableData();
   const stub = {
     pmid: 99000001,
     doi: "10.5555/test-reference",
@@ -180,16 +159,15 @@ test("a reference-only publication resolves by both its PMID and DOI", () => {
     url: "https://example.org/reference",
   } satisfies Publication;
   data.citationStubs.push(stub);
-  const catalog = createCatalog(data);
+  const catalog = catalogOf(data);
   assert.equal(catalog.citation(stub.pmid), stub);
   assert.equal(catalog.citation(stub.doi), stub);
 });
 
 test("an extra identifier supplied by a reference-only entry resolves to the full paper", () => {
-  const data = createDirectoryData();
-  const paper = data.papers.find((p) => p.pmid !== null);
-  assert.ok(paper);
-  delete paper.doi;
+  const data = editableData();
+  const paper = fixturePaper("p-fixture-paper", 99000501);
+  data.papers.push(paper);
   const doi = "10.5555/test-alternate-identifier";
   data.citationStubs.push({
     pmid: paper.pmid,
@@ -200,16 +178,15 @@ test("an extra identifier supplied by a reference-only entry resolves to the ful
     jr: "Test journal",
     url: "https://example.org/abstract",
   });
-  const catalog = createCatalog(data);
+  const catalog = catalogOf(data);
   assert.equal(catalog.citation(doi), catalog.citation(paper.pmid));
 });
 
 test("two full papers cannot claim the same publication identifier", () => {
-  const data = createDirectoryData();
-  const paper = data.papers.find((p) => p.pmid !== null);
-  assert.ok(paper);
-  data.papers.push({ ...paper, id: "p-conflicting-fixture" });
-  assert.throws(() => createCatalog(data), {
+  const data = editableData();
+  const paper = fixturePaper("p-fixture-paper", 99000502);
+  data.papers.push(paper, { ...paper, id: "p-conflicting-fixture" });
+  assert.throws(() => catalogOf(data), {
     message: "Conflicting publication identifier: " + paper.pmid,
   });
 });

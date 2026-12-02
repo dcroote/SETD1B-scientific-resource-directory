@@ -1,7 +1,9 @@
 dist/
+dist-example/
 .wrangler/
 node_modules/
 pnpm-lock.yaml
 # One record per line keeps each curation change to a one-line diff;
-# Prettier would spread every record over many lines. ESLint still checks it.
-src/data.ts
+# Prettier would spread every record over many lines. ESLint still checks them.
+content/data/
+examples/content/data/

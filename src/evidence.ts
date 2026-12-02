@@ -48,18 +48,28 @@ function applicationEvidence(
   });
 }
 
+// What the explanations say about the directory as a whole.
+export interface EvidenceContext {
+  site: { gene: string };
+  /** How many papers in the directory were reviewed in full text. */
+  fullTextPapers: number;
+}
+interface Findings {
+  uses: Use[];
+  verified: Use[];
+  labs: string[];
+  citations: number;
+}
+
 function strength(
-  uses: Use[],
-  verified: Use[],
-  labs: string[],
-  citations: number,
+  { uses, verified, labs, citations }: Findings,
+  { site, fullTextPapers }: EvidenceContext,
 ) {
   if (verified.some((use) => use.ko))
     return {
       score: 3,
       label: "Strongly validated",
-      explanation:
-        "A paper’s full text confirms this item was used to show loss of SETD1B in knockdown or knockout material.",
+      explanation: `A paper’s full text confirms this item was used to show loss of ${site.gene} in knockdown or knockout material.`,
     };
   if (labs.length >= 2)
     return {
@@ -102,12 +112,11 @@ function strength(
   return {
     score: 0,
     label: "No published use",
-    explanation:
-      "No publication using this item was found in the 21 full-text SETD1B papers, the vendor’s citation list or CiteAb.",
+    explanation: `No publication using this item was found in the ${fullTextPapers} full-text ${site.gene} papers, the vendor’s citation list or CiteAb.`,
   };
 }
 
-export function evaluateEvidence(r: Resource) {
+export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   if (r.type !== "antibody" && r.type !== "model" && r.type !== "reagent")
     return null;
   const uses = [...(r.uses ?? [])].sort(
@@ -120,7 +129,7 @@ export function evaluateEvidence(r: Resource) {
   ];
   const cites = r.type === "antibody" ? (r.citeab ?? 0) : 0;
   return {
-    ...strength(uses, verified, labs, cites),
+    ...strength({ uses, verified, labs, citations: cites }, context),
     uses,
     verifiedCount: verified.length,
     labs,
