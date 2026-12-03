@@ -119,6 +119,10 @@ Cloudflare Workers Builds runs `pnpm verify` on each production build. When
 the checks pass, Wrangler publishes `dist/` using [wrangler.jsonc](wrangler.jsonc).
 GitHub Actions also checks pull requests, runs a Wrangler deployment dry run,
 and attaches the built page to the CI run as `directory-site`.
+A separate check requires pull request titles to follow
+[Conventional Commits](https://www.conventionalcommits.org/) (`fix: …`,
+`feat: …`, `docs: …`, `ci: …` and so on), because squash merges use the title
+as the commit message.
 
 ### One-time setup
 
