@@ -142,3 +142,7 @@ GitHub repository. Use the following build settings.
 Keep **Create new token** selected to let Cloudflare create its build token.
 Enable preview builds if you want a Cloudflare preview URL for pull requests.
 See the [Workers Builds configuration guide](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+
+## License
+
+[MIT](LICENSE)

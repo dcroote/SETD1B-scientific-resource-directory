@@ -2,6 +2,7 @@
   "name": "setd1b-scientific-resource-directory",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A curated directory of SETD1B research: papers, models, datasets, reagents, references, tools, services and open needs.",
   "type": "module",
   "imports": {
