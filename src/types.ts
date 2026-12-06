@@ -11,7 +11,7 @@ export type Access = "repository" | "vendor" | "open" | "clinician" | "authors";
 export type ReagentClass = keyof ContentTaxonomy["reagentClasses"];
 export type Contact = [name: string, email: string];
 export type UseStatus =
-  "verified" | "listed" | "partial" | "unchecked" | "abstract";
+  "verified" | "listed" | "partial" | "unchecked" | "abstract" | "excluded";
 
 export interface Use {
   status: UseStatus;
@@ -26,10 +26,10 @@ export interface Use {
   sample?: string;
   lab?: string;
   note?: string;
+  /** Demonstrated loss of the target in knockdown or knockout material. */
   ko?: boolean;
   /** The paper studies the directory's gene itself, not only uses the item. */
   aboutGene?: boolean;
-  flag?: string;
 }
 interface Entry {
   id: string;

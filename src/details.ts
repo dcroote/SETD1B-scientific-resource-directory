@@ -1,5 +1,5 @@
 import type { Catalog } from "./catalog.ts";
-import { USE_STATUS, type Evidence, type EvidenceUse } from "./evidence.ts";
+import { USE_STATUS, type Evidence } from "./evidence.ts";
 import {
   applicationBadges,
   evidenceChip,
@@ -11,7 +11,7 @@ import {
   type DirectoryRow,
 } from "./presentation.ts";
 import type { Query } from "./search.ts";
-import type { Contact, Paper, Resource } from "./types.ts";
+import type { Contact, Paper, Resource, Use } from "./types.ts";
 
 const relList = (items: Resource[]) =>
   `<ul>${items.map((x) => `<li><button type="button" data-open="${x.id}"><span class="typelabel t-${x.type}">${TYPE_LABEL[x.type]}</span><span class="rt">${displayTitle(x)}</span></button></li>`).join("")}</ul>`;
@@ -144,24 +144,22 @@ function accessHtml(r: Resource, catalog: Catalog) {
     return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${access ? access.name + ": " : ""}${esc(r.where || "")}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${esc(r.where || "source")}</a></div>`;
 }
 
-function useRow(u: EvidenceUse) {
+function useRow(u: Use) {
   const url = u.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/` : u.url;
   const publication = url
     ? `<a href="${url}" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>`
     : esc(u.au);
   const status = USE_STATUS[u.status];
-  const validation = u.status === "verified" ? "confirmed" : "reported";
   const usage = [
     esc(u.app),
     u.sample && `<span class="src">${esc(u.sample)}</span>`,
-    u.ko && `<span class="ko">Knockdown/knockout ${validation}</span>`,
     u.note && `<span class="src">${esc(u.note)}</span>`,
   ]
     .filter(Boolean)
     .join("<br>");
   return `<tr>
     <td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${status.cls}">${status.label}</span></td>
-    <td>${usage}${u.flag ? `<span class="warn">⚠ ${esc(u.flag)}</span>` : ""}</td>
+    <td>${usage}</td>
     <td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td>
   </tr>`;
 }
