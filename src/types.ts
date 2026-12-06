@@ -90,6 +90,8 @@ export interface Antibody extends Listed {
   target?: string;
   citeab?: number;
   citedApps?: string;
+  /** Citation-list application tags excluded after checking the source papers. */
+  excludedCitedApps?: string;
   vendorCites?: number;
   vendorVal?: string;
   usesNote?: string;

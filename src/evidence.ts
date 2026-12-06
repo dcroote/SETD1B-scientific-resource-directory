@@ -10,12 +10,12 @@ export const USE_STATUS = {
   verified: { rank: 0, label: "Verified in full text", cls: "st-ok" },
   partial: {
     rank: 1,
-    label: "Experiment seen; antibody not named",
+    label: "Source checked; exact use not confirmed",
     cls: "st-mid",
   },
   listed: {
     rank: 2,
-    label: "From a citation list; not checked",
+    label: "Reported; use not confirmed",
     cls: "st-mid",
   },
   unchecked: {
@@ -42,7 +42,11 @@ function applicationEvidence(
     const count = verified.filter(matches).length;
     if (count) return { app, level: "published", count };
     if (eligible.some(matches)) return { app, level: "reported" };
-    if (includesApp(antibody.citedApps, app)) return { app, level: "cited" };
+    if (
+      includesApp(antibody.citedApps, app) &&
+      !includesApp(antibody.excludedCitedApps, app)
+    )
+      return { app, level: "cited" };
     if (includesApp(antibody.apps, app)) return { app, level: "vendor" };
     return { app, level: "none" };
   });
