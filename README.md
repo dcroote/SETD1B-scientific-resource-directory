@@ -113,8 +113,6 @@ do not count as evidence of use.
 
 Use the primary `url` for the most useful access point. Listed resources can
 also supply labeled `links` to files or companion data from the same experiment.
-The [perturbation screen review](content/curation/perturbation-screens.md)
-records the SETD1B target checks and the reasons for excluding related screens.
 
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same
