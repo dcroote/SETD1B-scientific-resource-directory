@@ -6,6 +6,11 @@ export type ApplicationEvidence =
   | { app: Application; level: "published"; count: number }
   | { app: Application; level: "reported" | "cited" | "vendor" | "none" };
 
+// The evaluated rows distinguish an excluded citation from an unconfirmed use.
+export type EvidenceUse = Omit<Use, "status"> & {
+  status: UseStatus | "excluded";
+};
+
 export const USE_STATUS = {
   verified: { rank: 0, label: "Verified in full text", cls: "st-ok" },
   partial: {
@@ -24,7 +29,11 @@ export const USE_STATUS = {
     cls: "st-no",
   },
   abstract: { rank: 2, label: "Conference abstract; no paper", cls: "st-mid" },
-} satisfies Record<UseStatus, { rank: number; label: string; cls: string }>;
+  excluded: { rank: 4, label: "Excluded from evidence", cls: "st-no" },
+} satisfies Record<
+  EvidenceUse["status"],
+  { rank: number; label: string; cls: string }
+>;
 
 function includesApp(text: string | undefined, app: Application) {
   return (text ?? "")
@@ -34,19 +43,15 @@ function includesApp(text: string | undefined, app: Application) {
 }
 function applicationEvidence(
   antibody: Antibody,
-  eligible: Use[],
-  verified: Use[],
+  eligible: EvidenceUse[],
+  verified: EvidenceUse[],
 ): ApplicationEvidence[] {
   return APPLICATIONS.map((app) => {
-    const matches = (use: Use) => includesApp(use.app, app);
+    const matches = (use: EvidenceUse) => includesApp(use.app, app);
     const count = verified.filter(matches).length;
     if (count) return { app, level: "published", count };
     if (eligible.some(matches)) return { app, level: "reported" };
-    if (
-      includesApp(antibody.citedApps, app) &&
-      !includesApp(antibody.excludedCitedApps, app)
-    )
-      return { app, level: "cited" };
+    if (includesApp(antibody.citedApps, app)) return { app, level: "cited" };
     if (includesApp(antibody.apps, app)) return { app, level: "vendor" };
     return { app, level: "none" };
   });
@@ -59,8 +64,8 @@ export interface EvidenceContext {
   fullTextPapers: number;
 }
 interface Findings {
-  uses: Use[];
-  verified: Use[];
+  uses: EvidenceUse[];
+  verified: EvidenceUse[];
   labs: string[];
   citations: number;
 }
@@ -123,17 +128,19 @@ function strength(
 export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   if (r.type !== "antibody" && r.type !== "model" && r.type !== "reagent")
     return null;
-  const uses = [...(r.uses ?? [])].sort(
-    (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,
-  );
-  const eligible = uses.filter((use) => !use.flag);
+  const uses = (r.uses ?? [])
+    .map<EvidenceUse>((use) =>
+      use.flag ? { ...use, status: "excluded", ko: false } : use,
+    )
+    .sort((a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank);
+  const eligible = uses.filter((use) => use.status !== "excluded");
   const verified = eligible.filter((use) => use.status === "verified");
   const labs = [
     ...new Set(verified.flatMap((use) => (use.lab ? [use.lab] : []))),
   ];
   const cites = r.type === "antibody" ? (r.citeab ?? 0) : 0;
   return {
-    ...strength({ uses, verified, labs, citations: cites }, context),
+    ...strength({ uses: eligible, verified, labs, citations: cites }, context),
     uses,
     verifiedCount: verified.length,
     labs,

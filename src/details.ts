@@ -1,5 +1,5 @@
 import type { Catalog } from "./catalog.ts";
-import { USE_STATUS, type Evidence } from "./evidence.ts";
+import { USE_STATUS, type Evidence, type EvidenceUse } from "./evidence.ts";
 import {
   applicationBadges,
   evidenceChip,
@@ -11,7 +11,7 @@ import {
   type DirectoryRow,
 } from "./presentation.ts";
 import type { Query } from "./search.ts";
-import type { Contact, Paper, Resource, Use } from "./types.ts";
+import type { Contact, Paper, Resource } from "./types.ts";
 
 const relList = (items: Resource[]) =>
   `<ul>${items.map((x) => `<li><button type="button" data-open="${x.id}"><span class="typelabel t-${x.type}">${TYPE_LABEL[x.type]}</span><span class="rt">${displayTitle(x)}</span></button></li>`).join("")}</ul>`;
@@ -144,31 +144,35 @@ function accessHtml(r: Resource, catalog: Catalog) {
     return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${access ? access.name + ": " : ""}${esc(r.where || "")}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${esc(r.where || "source")}</a></div>`;
 }
 
-function useRow(u: Use, isAntibody: boolean) {
+function useRow(u: EvidenceUse) {
   const url = u.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/` : u.url;
   const publication = url
     ? `<a href="${url}" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>`
     : esc(u.au);
-  const status = u.flag
-    ? { cls: "st-no", label: "Excluded from evidence" }
-    : USE_STATUS[u.status];
-  const validation = isAntibody
-    ? u.status === "verified"
-      ? "Knockdown/knockout confirmed with this antibody"
-      : "Knockdown/knockout validation claimed by vendor"
-    : u.status === "verified"
-      ? "Knockdown/knockout confirmed"
-      : "Knockdown/knockout reported";
-  return `<tr><td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${status.cls}">${status.label}</span></td><td>${esc(u.app)}${u.sample ? `<br><span class="src">${esc(u.sample)}</span>` : ""}${u.ko && !u.flag ? `<br><span class="ko">${validation}</span>` : ""}${u.note ? `<br><span class="src">${esc(u.note)}</span>` : ""}${u.flag ? `<span class="warn">⚠ ${esc(u.flag)}</span>` : ""}</td><td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td></tr>`;
+  const status = USE_STATUS[u.status];
+  const validation = u.status === "verified" ? "confirmed" : "reported";
+  const usage = [
+    esc(u.app),
+    u.sample && `<span class="src">${esc(u.sample)}</span>`,
+    u.ko && `<span class="ko">Knockdown/knockout ${validation}</span>`,
+    u.note && `<span class="src">${esc(u.note)}</span>`,
+  ]
+    .filter(Boolean)
+    .join("<br>");
+  return `<tr>
+    <td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${status.cls}">${status.label}</span></td>
+    <td>${usage}${u.flag ? `<span class="warn">⚠ ${esc(u.flag)}</span>` : ""}</td>
+    <td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td>
+  </tr>`;
 }
 
 function evidenceHtml(r: Resource, e: Evidence | null, gene: string) {
   if (!e) return "";
   const antibody = r.type === "antibody" ? r : undefined;
-  const rows = e.uses.map((use) => useRow(use, !!antibody)).join("");
+  const rows = e.uses.map(useRow).join("");
   const counts = [
     antibody?.citeab !== undefined
-      ? `CiteAb: <strong>${antibody.citeab}</strong> citation${antibody.citeab === 1 ? "" : "s"}${antibody.citedApps ? ` (applications cited: ${esc(antibody.citedApps)}${antibody.excludedCitedApps ? `; excluded after source check: ${esc(antibody.excludedCitedApps)}` : ""})` : ""}`
+      ? `CiteAb: <strong>${antibody.citeab}</strong> citation${antibody.citeab === 1 ? "" : "s"}${antibody.citedApps ? ` (application tags: ${esc(antibody.citedApps)})` : ""}`
       : "",
     antibody?.vendorCites
       ? `Vendor lists <strong>${antibody.vendorCites}</strong> publications`
