@@ -135,6 +135,16 @@ test("entry links use https", () => {
   );
 });
 
+test("supporting links have labels and HTTPS destinations", () => {
+  for (const entry of catalog.all) {
+    if (!("links" in entry)) continue;
+    for (const { label, url } of entry.links ?? []) {
+      assert.ok(label.trim(), entry.id);
+      assert.equal(new URL(url).protocol, "https:", entry.id);
+    }
+  }
+});
+
 test("asOf is a date", () => {
   assert.ok(
     !Number.isNaN(new Date(catalog.asOf).getTime()),

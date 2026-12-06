@@ -111,6 +111,9 @@ explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
 `excluded`. Excluded citations remain visible with the reason in `note`, but
 do not count as evidence of use.
 
+Use the primary `url` for the most useful access point. Listed resources can
+also supply labeled `links` to files or companion data from the same experiment.
+
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same
 period before proposing updates.
