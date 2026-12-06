@@ -196,6 +196,22 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
   assert.ok(!fields.includes("Senior authors"));
 });
 
+test("a dataset opens its primary resource and lists its supporting files", (t) => {
+  const dataset = fixtureDataset("d-test-links");
+  const file = {
+    label: "Counts & metadata",
+    url: "https://directory.test/files?table=counts&release=1",
+  };
+  const { document } = openWithEntry(t, (data) =>
+    data.datasets.push({ ...dataset, links: [file] }),
+  );
+  element(document, `#rows [data-open="${dataset.id}"]`, "button").click();
+  assert.equal(element(document, "#drawer .getit a", "a").href, dataset.url);
+  const link = element(document, "#drawer .facts a", "a");
+  assert.equal(link.textContent, file.label);
+  assert.equal(link.href, file.url);
+});
+
 test("a newly curated dataset participates in the All and Datasets species filters", (t) => {
   const id = "d-test-species";
   const species = "FixtureSpecies";

@@ -69,6 +69,8 @@ interface Listed extends Entry {
   access: Access;
   where: string;
   note?: string;
+  /** Supporting files or alternate access points for this resource. */
+  links?: { label: string; url: string }[];
 }
 export interface Model extends Listed {
   type: "model";

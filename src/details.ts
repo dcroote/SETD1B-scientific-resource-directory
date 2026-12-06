@@ -109,6 +109,16 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
       facts.push(["Contact", contactList(r.contacts)]);
     if (r.note) facts.push(["Notes", hl(r.note)]);
   }
+  if ("links" in r && r.links?.length)
+    facts.push([
+      "Sources and files",
+      `<ul class="vlist">${r.links
+        .map(
+          ({ label, url }) =>
+            `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a></li>`,
+        )
+        .join("")}</ul>`,
+    ]);
   if (r.areas.length)
     facts.push([
       "Research area",
