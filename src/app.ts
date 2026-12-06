@@ -29,7 +29,7 @@ const sortValues = {
   access: (r: DirectoryRow) => accessFor(r)?.rank ?? 9,
   evidence: ({ evidence }: DirectoryRow) =>
     evidence
-      ? evidence.score * 1000 + evidence.cites + evidence.uses.length * 5
+      ? evidence.score * 1000 + evidence.cites + evidence.eligibleCount * 5
       : -1,
 };
 type SortKey = keyof typeof sortValues;

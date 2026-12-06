@@ -141,6 +141,6 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
       : undefined,
   );
   return `<h2 id="d-title">Comparing ${items.length} resources</h2>
-    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means a citation list says so but the paper wasn’t checked; <strong>Cited</strong> means CiteAb counts citations for it; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
+    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means the use is attributed but not confirmed; <strong>Cited</strong> means CiteAb attributes that application and the tag has not been ruled out by source checking; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
     <div class="cmpwrap"><table class="cmp"><thead><tr><th scope="col"><span class="sr">Attribute</span></th>${items.map((r) => `<th scope="col"><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span><br>${displayTitle(r)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
+import { USE_STATUS } from "../src/evidence.ts";
 import type { Publication } from "../src/types.ts";
 import { fixturePaper } from "./fixtures.ts";
 
@@ -19,13 +20,6 @@ const TYPES = new Set([
   "service",
   "tool",
   "gap",
-]);
-const USE_STATUS = new Set([
-  "verified",
-  "listed",
-  "abstract",
-  "partial",
-  "unchecked",
 ]);
 
 const problems = (label: string, list: string[]) =>
@@ -113,7 +107,7 @@ test("every use has a known evidence status", () => {
     "bad use status",
     catalog.all.flatMap((r) =>
       ("uses" in r ? r.uses : [])
-        .filter((u) => !USE_STATUS.has(u.status))
+        .filter((u) => !Object.hasOwn(USE_STATUS, u.status))
         .map((u) => `${r.id}: ${u.status}`),
     ),
   );

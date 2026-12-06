@@ -107,7 +107,9 @@ its filter class in `rclass`. An entry with no cited papers
 can omit `refs`. Put curated species on the entry
 itself. The catalog derives species for clinical papers, models with an organism,
 and antibodies with listed reactivity. Each evidence-of-use record requires an
-explicit status of `verified`, `listed`, `partial`, `unchecked` or `abstract`.
+explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
+`excluded`. Excluded citations remain visible with the reason in `note`, but
+do not count as evidence of use.
 
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same

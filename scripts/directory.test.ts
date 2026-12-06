@@ -412,7 +412,7 @@ test("application evidence agrees across the table, details and a mixed comparis
         { ...use, status: "verified", app: "WB ChIP-seq" },
         { ...use, status: "verified", app: "WB" },
         { ...use, status: "listed", app: "WB IF" },
-        { ...use, status: "verified", app: "IP", flag: "Flagged citation" },
+        { ...use, status: "excluded", app: "IP", note: "Excluded citation" },
       ],
     });
   });

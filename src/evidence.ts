@@ -10,12 +10,12 @@ export const USE_STATUS = {
   verified: { rank: 0, label: "Verified in full text", cls: "st-ok" },
   partial: {
     rank: 1,
-    label: "Experiment seen; antibody not named",
+    label: "Source checked; exact use not confirmed",
     cls: "st-mid",
   },
   listed: {
     rank: 2,
-    label: "From a citation list; not checked",
+    label: "Reported; use not confirmed",
     cls: "st-mid",
   },
   unchecked: {
@@ -24,6 +24,7 @@ export const USE_STATUS = {
     cls: "st-no",
   },
   abstract: { rank: 2, label: "Conference abstract; no paper", cls: "st-mid" },
+  excluded: { rank: 4, label: "Excluded from evidence", cls: "st-no" },
 } satisfies Record<UseStatus, { rank: number; label: string; cls: string }>;
 
 function includesApp(text: string | undefined, app: Application) {
@@ -55,14 +56,14 @@ export interface EvidenceContext {
   fullTextPapers: number;
 }
 interface Findings {
-  uses: Use[];
+  eligible: Use[];
   verified: Use[];
   labs: string[];
   citations: number;
 }
 
 function strength(
-  { uses, verified, labs, citations }: Findings,
+  { eligible, verified, labs, citations }: Findings,
   { site, fullTextPapers }: EvidenceContext,
 ) {
   if (verified.some((use) => use.ko))
@@ -87,8 +88,8 @@ function strength(
       explanation:
         "A paper’s full text confirms it was used. No knockdown/knockout validation or second lab confirmed yet.",
     };
-  if (uses.length) {
-    if (uses.every((use) => use.status === "abstract"))
+  if (eligible.length) {
+    if (eligible.every((use) => use.status === "abstract"))
       return {
         score: 1,
         label: "Abstract only",
@@ -122,15 +123,16 @@ export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   const uses = [...(r.uses ?? [])].sort(
     (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,
   );
-  const eligible = uses.filter((use) => !use.flag);
+  const eligible = uses.filter((use) => use.status !== "excluded");
   const verified = eligible.filter((use) => use.status === "verified");
   const labs = [
     ...new Set(verified.flatMap((use) => (use.lab ? [use.lab] : []))),
   ];
   const cites = r.type === "antibody" ? (r.citeab ?? 0) : 0;
   return {
-    ...strength({ uses, verified, labs, citations: cites }, context),
+    ...strength({ eligible, verified, labs, citations: cites }, context),
     uses,
+    eligibleCount: eligible.length,
     verifiedCount: verified.length,
     labs,
     cites,

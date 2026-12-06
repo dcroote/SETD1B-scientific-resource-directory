@@ -131,7 +131,7 @@ function accessHtml(r: Resource, catalog: Catalog) {
   else if (r.type === "paper")
     return `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Abstract on PubMed; full-text access depends on the journal.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open on PubMed</a></div>`;
   else if (r.access === "authors")
-    return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Not deposited in a repository. Contact the corresponding author of:</span>${r.refs
+    return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Contact the corresponding author of:</span>${r.refs
       .map(catalog.citation)
       .map(
         (p) =>
@@ -149,7 +149,19 @@ function useRow(u: Use) {
   const publication = url
     ? `<a href="${url}" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>`
     : esc(u.au);
-  return `<tr><td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${USE_STATUS[u.status].cls}">${USE_STATUS[u.status].label}</span></td><td>${esc(u.app)}${u.sample ? `<br><span class="src">${esc(u.sample)}</span>` : ""}${u.ko ? `<br><span class="ko">${u.status === "verified" ? "Knockdown/knockout confirmed with this antibody" : "Knockdown/knockout validation claimed by vendor"}</span>` : ""}${u.note ? `<br><span class="src">${esc(u.note)}</span>` : ""}${u.flag ? `<span class="warn">⚠ ${esc(u.flag)}</span>` : ""}</td><td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td></tr>`;
+  const status = USE_STATUS[u.status];
+  const usage = [
+    esc(u.app),
+    u.sample && `<span class="src">${esc(u.sample)}</span>`,
+    u.note && `<span class="src">${esc(u.note)}</span>`,
+  ]
+    .filter(Boolean)
+    .join("<br>");
+  return `<tr>
+    <td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${status.cls}">${status.label}</span></td>
+    <td>${usage}</td>
+    <td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td>
+  </tr>`;
 }
 
 function evidenceHtml(r: Resource, e: Evidence | null, gene: string) {
@@ -158,7 +170,7 @@ function evidenceHtml(r: Resource, e: Evidence | null, gene: string) {
   const rows = e.uses.map(useRow).join("");
   const counts = [
     antibody?.citeab !== undefined
-      ? `CiteAb: <strong>${antibody.citeab}</strong> citation${antibody.citeab === 1 ? "" : "s"}${antibody.citedApps ? ` (applications cited: ${esc(antibody.citedApps)})` : ""}`
+      ? `CiteAb: <strong>${antibody.citeab}</strong> citation${antibody.citeab === 1 ? "" : "s"}${antibody.citedApps ? ` (application tags: ${esc(antibody.citedApps)})` : ""}`
       : "",
     antibody?.vendorCites
       ? `Vendor lists <strong>${antibody.vendorCites}</strong> publications`
