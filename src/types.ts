@@ -72,8 +72,12 @@ interface Listed extends Entry {
   /** Supporting files or alternate access points for this resource. */
   links?: { label: string; url: string }[];
 }
+// Text fields are plain text, which the page escapes. The only HTML fields are a model's
+// `name` and the site's `scopeNote`.
 export interface Model extends Listed {
   type: "model";
+  /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
+  name: string;
   what: string;
   plain: string;
   organism: string;

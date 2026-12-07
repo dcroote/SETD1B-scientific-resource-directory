@@ -48,10 +48,12 @@ EXMPL1, so code that assumes SETD1B content fails there.
 | `src/styles.css`                       | Layout and component styles, including light and dark themes         |
 | `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview              |
 | `scripts/page.ts`                      | The template's placeholder values: metadata, JSON-LD and palette     |
+| `scripts/agent-files.ts`               | `data.json` and `llms.txt`: the records for AI agents and scripts    |
 | `scripts/check-data.test.ts`           | Integrity checks on any directory's data                             |
 | `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries       |
 | `scripts/fixtures.ts`                  | Records the tests add, so they work with any directory's data        |
 | `scripts/search.test.ts`               | Query matching and highlighted text                                  |
+| `scripts/agent-files.test.ts`          | Checks that `data.json` and `llms.txt` match what the page shows     |
 | `scripts/content-boundary.test.ts`     | Fails if `index.html`, `src/` or `scripts/` names the gene           |
 
 ## Working on it
@@ -90,6 +92,14 @@ template from `content/`, compiles the browser entry points with esbuild, and
 inlines them, the logo and the stylesheets in `dist/index.html`. The page's
 JSON-LD `dateModified` comes from `asOf`, and its color tokens and `theme-color`
 from `palette` in `content/config.ts`. Open that file directly or run `pnpm serve dist` to preview it.
+
+The build also writes `dist/data.json` and `dist/llms.txt`, linked from the page,
+for AI agents and scripts, which read the page's text but do not run its
+JavaScript. `data.json` holds every record with labels for its ids, its cited
+papers and the evidence the page shows. `llms.txt` is a short Markdown summary
+with one line per record. Both come from the same catalog and evidence code as
+the page, so rules about what a record means belong in `src/`, not in
+`scripts/agent-files.ts`. `pnpm serve` serves both from current source.
 
 Prettier skips `content/data/` and `examples/content/data/` to keep each curated record
 on one line. TypeScript, ESLint and the data checks still cover them.

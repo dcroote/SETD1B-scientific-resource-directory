@@ -3,6 +3,8 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { content } from "#content/index.ts";
+import { createCatalog } from "../src/catalog.ts";
+import { DATA_FILE, LLMS_FILE, agentFiles } from "./agent-files.ts";
 import { fill, paletteCss, placeholders } from "./page.ts";
 
 const root = new URL("../", import.meta.url);
@@ -80,13 +82,25 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
+// The files the build writes, by their path in the output folder.
+export const SITE_FILES = ["index.html", DATA_FILE, LLMS_FILE] as const;
+export type SiteFile = (typeof SITE_FILES)[number];
+
+export async function buildSite(): Promise<Record<SiteFile, string>> {
+  return {
+    "index.html": await buildPage(),
+    ...agentFiles(createCatalog(content)),
+  };
+}
 // Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
   const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
-  const html = await buildPage();
+  const files = await buildSite();
   await mkdir(new URL(out, root), { recursive: true });
-  await writeFile(new URL(out + "index.html", root), html);
-  console.log(
-    `${out}index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
-  );
+  for (const [name, text] of Object.entries(files)) {
+    await writeFile(new URL(out + name, root), text);
+    console.log(
+      `${out}${name} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
+    );
+  }
 }

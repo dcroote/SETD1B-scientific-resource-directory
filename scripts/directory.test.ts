@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { JSDOM } from "jsdom";
-import { buildPage, renderTemplate } from "./build.ts";
+import { buildPage, buildSite, renderTemplate } from "./build.ts";
+import { DATA_FILE } from "./agent-files.ts";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import { startDirectory } from "../src/app.ts";
@@ -110,6 +111,50 @@ test("the built page renders every catalog entry and announces the row count", (
   assert.equal(
     element(document, "#count").textContent,
     `${ids.length} resources`,
+  );
+});
+
+test("data.json agrees with what the published page shows for each record", async (t) => {
+  const site = await buildSite();
+  const document = openPage(t, site["index.html"] ?? "");
+  const data = JSON.parse(site[DATA_FILE] ?? "") as {
+    asOf: string;
+    records: {
+      id: string;
+      evidence?: {
+        label: string;
+        applications?: { app: string; level: string }[];
+      };
+    }[];
+  };
+  const shown = Array.from(document.querySelectorAll("#rows tr"), (row) => ({
+    id: row.querySelector("[data-open]")?.getAttribute("data-open"),
+    evidence: row.querySelector(".evcell .ev > span:not([class])")?.textContent,
+    apps: Array.from(
+      row.querySelectorAll(".evcell .app"),
+      (a) => a.textContent,
+    ),
+  }));
+  assert.deepEqual(
+    shown.map((row) => row.id).sort(),
+    data.records.map((r) => r.id).sort(),
+  );
+  const byId = new Map(data.records.map((r) => [r.id, r]));
+  for (const row of shown) {
+    const { evidence } = byId.get(row.id ?? "") ?? {};
+    assert.equal(row.evidence, evidence?.label, `${row.id} evidence`);
+    assert.deepEqual(
+      row.apps.sort(),
+      (evidence?.applications ?? [])
+        .filter((a) => a.level === "published" || a.level === "reported")
+        .map((a) => a.app)
+        .sort(),
+      `${row.id} applications`,
+    );
+  }
+  assert.equal(
+    element(document, "#asof", "time").dateTime,
+    new Date(data.asOf).toISOString(),
   );
 });
 

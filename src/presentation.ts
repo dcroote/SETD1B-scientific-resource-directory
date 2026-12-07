@@ -15,7 +15,13 @@ const escapes: Record<string, string> = {
 };
 export const esc = (s: string | number) =>
   String(s).replace(/[&<>"']/g, (c) => escapes[c] ?? c);
-export const strip = (s: string | number) => String(s).replace(/<[^>]+>/g, "");
+// Markup to plain text. Like HTML, only a "<" followed by a letter opens a tag, so text such
+// as "ages < 5 or > 10" is kept. A superscript stays apart from the text before it, so an
+// allele written Gene<sup>tm1</sup> reads "Gene tm1".
+export const strip = (s: string | number) =>
+  String(s)
+    .replace(/<sup\b[^<>]*>/gi, " ")
+    .replace(/<\/?[a-z][^<>]*>/gi, "");
 export const TYPE_LABEL = {
   paper: "Paper",
   model: "Model",
@@ -27,6 +33,17 @@ export const TYPE_LABEL = {
   service: "Service",
   gap: "Open need",
 };
+export const TYPE_PLURAL = {
+  paper: "Papers",
+  model: "Models",
+  dataset: "Datasets",
+  antibody: "Antibodies",
+  reagent: "Reagents",
+  reference: "References",
+  tool: "Tools",
+  service: "Services",
+  gap: "Open needs",
+} satisfies Record<keyof typeof TYPE_LABEL, string>;
 export const ACCESS = [
   {
     id: "repository",

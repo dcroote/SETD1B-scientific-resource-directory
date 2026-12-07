@@ -1,6 +1,7 @@
 // The values build.ts fills into index.html's {{placeholders}}, made from a directory's
 // content. Pure functions: build.ts does the file reading and bundling.
 import type { SiteConfig } from "../src/types.ts";
+import { DATA_FILE, LLMS_FILE } from "./agent-files.ts";
 
 export const escapeHtml = (s: string) =>
   s.replace(
@@ -94,6 +95,8 @@ export function placeholders(
     favicon: escapeHtml(faviconUri(files.favicon)),
     logo: logoSvg(files.logo),
     jsonLd: jsonLd(site, asOf),
+    dataFile: DATA_FILE,
+    llmsFile: LLMS_FILE,
     // HTML written by the directory's curators.
     scopeNote: site.scopeNote,
   };

@@ -1,12 +1,13 @@
 import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";
-import { evaluateEvidence } from "./evidence.ts";
+import { EVIDENCE_LEVELS, evaluateEvidence } from "./evidence.ts";
 import {
   applicationBadges,
   evidenceChip,
   ACCESS,
   TYPE_LABEL,
+  TYPE_PLURAL,
   accessFor,
   esc,
   titleOf,
@@ -86,12 +87,10 @@ export function startDirectory(catalog: Catalog, document: Document) {
       : r.type === "antibody"
         ? `${esc(r.brand)} anti-${esc(r.antigen)} <span class="mono">${esc(r.name)}</span>`
         : state.query.highlight(titleOf(r));
-  const EVLEVELS = [
-    { id: "3", name: "Strong: verified knockout/knockdown or 2+ labs" },
-    { id: "2", name: "Verified use in a paper" },
-    { id: "1", name: "Reported or cited, not verified" },
-    { id: "0", name: "No published use found" },
-  ];
+  const EVLEVELS = EVIDENCE_LEVELS.map(({ score, name }) => ({
+    id: String(score),
+    name,
+  }));
   const SPECIES = [...new Set(catalog.all.flatMap((r) => r.species))]
     .sort((a, b) => SPECIES_ORDER.indexOf(a) - SPECIES_ORDER.indexOf(b))
     .map((x) => ({ id: x, name: x }));
@@ -166,18 +165,18 @@ export function startDirectory(catalog: Catalog, document: Document) {
     matches?: (r: DirectoryRow) => boolean;
   }[] = [
     { id: "all", name: "All", matches: () => true },
-    { id: "paper", name: "Papers" },
-    { id: "model", name: "Models" },
-    { id: "dataset", name: "Datasets" },
+    { id: "paper", name: TYPE_PLURAL.paper },
+    { id: "model", name: TYPE_PLURAL.model },
+    { id: "dataset", name: TYPE_PLURAL.dataset },
     { id: "reagents", name: "Reagents", matches: isReagent },
     {
       id: "refs",
-      name: "References",
+      name: TYPE_PLURAL.reference,
       matches: (r) => r.type === "reference",
     },
-    { id: "tool", name: "Tools" },
-    { id: "service", name: "Services" },
-    { id: "gap", name: "Open needs" },
+    { id: "tool", name: TYPE_PLURAL.tool },
+    { id: "service", name: TYPE_PLURAL.service },
+    { id: "gap", name: TYPE_PLURAL.gap },
   ];
   const TABS: Tab[] = tabDefinitions.map(
     ({ id, name, matches = (r: DirectoryRow) => r.type === id }) => {

@@ -30,6 +30,8 @@
     <meta name="twitter:title" content="{{title}}" />
     <meta name="twitter:description" content="{{description}}" />
     <link rel="icon" href="{{favicon}}" />
+    <link rel="alternate" type="application/json" href="{{dataFile}}" />
+    <link rel="alternate" type="text/markdown" href="{{llmsFile}}" />
     <!-- Structured data, filled from content/config.ts and asOf in content/data/index.ts. -->
     <script type="application/ld+json">
       {{jsonLd}}
@@ -272,6 +274,11 @@
         <p>
           This content is not intended as a substitute for professional medical
           advice, diagnosis, or treatment.
+        </p>
+        <p>
+          For AI tools and scripts: every record with its evidence is in
+          <a href="{{dataFile}}">{{dataFile}}</a>, and a plain-text summary is
+          in <a href="{{llmsFile}}">{{llmsFile}}</a>.
         </p>
       </div>
     </footer>
