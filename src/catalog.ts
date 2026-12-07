@@ -98,7 +98,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
   const antibodies = data.antibodies.map(normalize);
   const reagents = data.reagents.map(normalize);
   const tools = data.tools.map(normalize);
-  const services = data.services.map(normalize);
+  const patients = data.patients.map(normalize);
   const gaps = data.gaps.map(normalize);
   const all: Resource[] = [
     ...papers,
@@ -108,7 +108,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     ...antibodies,
     ...reagents,
     ...tools,
-    ...services,
+    ...patients,
     ...gaps,
   ];
   const citation = indexPublications(papers, data.citationStubs);
@@ -155,7 +155,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     antibodies,
     reagents,
     tools,
-    services,
+    patients,
     gaps,
     citation,
     relatedTo,

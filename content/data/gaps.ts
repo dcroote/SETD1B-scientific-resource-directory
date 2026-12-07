@@ -1,5 +1,5 @@
 /* Open needs. */
-// Species on tools, services and open needs describe the subject of each entry.
+// Species on tools, patient resources and open needs describe the subject of each entry.
 import type { DirectoryData } from "../../src/types.ts";
 
 export const gaps: DirectoryData['gaps'] = [

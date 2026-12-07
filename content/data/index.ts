@@ -12,11 +12,11 @@ import { gaps } from "./gaps.ts";
 import { organisms } from "./organisms.ts";
 import { papers } from "./papers.ts";
 import { reagents } from "./reagents.ts";
-import { services } from "./services.ts";
+import { patients } from "./patients.ts";
 import { tools } from "./tools.ts";
 
 // UTC time of the last change to entry data. The build copies it into the page's JSON-LD.
-const asOf = "2026-12-07T18:56Z";
+const asOf = "2026-12-07T21:08Z";
 
 export const data: DirectoryData = {
   papers,
@@ -26,7 +26,7 @@ export const data: DirectoryData = {
   antibodies,
   reagents,
   tools,
-  services,
+  patients,
   gaps,
   citationStubs,
   asOf,

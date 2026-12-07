@@ -107,7 +107,7 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
   } else if (r.type !== "gap") {
     facts.push(["What it is", hl(r.what)]);
     if (r.where) facts.push(["Where", esc(r.where)]);
-    if (r.type === "service" && r.contacts)
+    if (r.type === "patient" && r.contacts)
       facts.push(["Contact", contactList(r.contacts)]);
     if (r.note) facts.push(["Notes", hl(r.note)]);
   }
@@ -136,7 +136,7 @@ function accessHtml(r: Resource, catalog: Catalog) {
   const caveat = isExperimentalModel(r) ? r.caveat : undefined;
   if (r.type === "gap")
     return `<div class="gapnote"><strong>Open need.</strong> ${esc(r.what)}</div>${r.url ? `<a class="btn" href="${r.url}" target="_blank" rel="noopener">${esc(r.urlLabel || "See the empty search")}</a>` : ""}`;
-  else if (r.type === "service" && r.contacts)
+  else if (r.type === "patient" && r.contacts)
     return `<div class="getit"><span class="eyebrow">How to reach them</span>${contactList(r.contacts)}<a class="btn" href="${r.url}" target="_blank" rel="noopener">Read the source</a></div>`;
   else if (r.type === "paper" && !r.pmid)
     return `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Not indexed in PubMed. Open it by DOI.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open by DOI</a></div>`;

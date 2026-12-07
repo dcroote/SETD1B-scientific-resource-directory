@@ -35,8 +35,8 @@ export const data: DirectoryData = {
     {type:'tool', id:'t-example', kind:'database', species:['Human'], name:'Gene database entry: EXMPL1', what:'Gene summary and identifiers', access:'open', where:'Example database', url:'https://example.org/gene/EXMPL1', areas:['clinical']},
     {type:'tool', id:'t-example-software', kind:'software', species:['Human'], name:'Example analysis tool', what:'Open-source pipeline that handles EXMPL1 data', access:'open', where:'GitHub', url:'https://example.org/tool', areas:['clinical']},
   ],
-  services: [
-    {type:'service', id:'s-example', species:['Human'], name:'Example clinical test', what:'Clinical test that includes EXMPL1', access:'clinician', where:'Example Lab', url:'https://example.org/test', areas:['clinical'], contacts:[['Example Lab', 'lab@example.org']]},
+  patients: [
+    {type:'patient', id:'pt-example', species:['Human'], name:'Example clinical test', what:'Clinical test that includes EXMPL1', access:'clinician', where:'Example Lab', url:'https://example.org/test', areas:['clinical'], contacts:[['Example Lab', 'lab@example.org']]},
   ],
   gaps: [
     {type:'gap', id:'g-example', species:['Human'], name:'No patient cell lines deposited', what:'Why this resource is missing and who could help', areas:['models']},

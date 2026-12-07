@@ -36,7 +36,7 @@ export const TYPE_LABEL = {
   antibody: "Antibody",
   reagent: "Reagent",
   tool: "Tool",
-  service: "Service",
+  patient: "Patient resource",
   gap: "Open need",
 };
 export const TYPE_PLURAL = {
@@ -47,7 +47,7 @@ export const TYPE_PLURAL = {
   antibody: "Antibodies",
   reagent: "Reagents",
   tool: "Tools",
-  service: "Services",
+  patient: "Patients",
   gap: "Open needs",
 } satisfies Record<keyof typeof TYPE_LABEL, string>;
 export const TOOL_KIND: Record<ToolKind, string> = {

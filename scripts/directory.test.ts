@@ -305,7 +305,7 @@ test("each resource appears on the tab for its catalog type", (t) => {
     dataset: ["dataset"],
     reagents: ["reagent", "antibody"],
     tool: ["tool"],
-    service: ["service"],
+    patient: ["patient"],
     gap: ["gap"],
   };
   for (const [tab, types] of Object.entries(typesByTab)) {

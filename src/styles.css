@@ -9,7 +9,7 @@
   --gap-soft: light-dark(#f5e1da, #3d231c);
   --ev-strong: light-dark(#2f6b45, #86c79b);
   --t-dataset: light-dark(#1f6274, #86c3d4);
-  --t-service: light-dark(#5a5a8c, #b3b3e3);
+  --t-patient: light-dark(#5a5a8c, #b3b3e3);
   --t-paper: light-dark(#3d5a78, #9dbbdc);
   --t-model: light-dark(#2f6b62, #7cc4b6);
   --t-antibody: light-dark(#6c4a7c, #c9a7da);
@@ -731,11 +731,11 @@ table.res {
   box-shadow: 0 3px 0 currentcolor;
 }
 
-.t-service {
-  color: var(--t-service);
+.t-patient {
+  color: var(--t-patient);
 }
 
-.t-service::before {
+.t-patient::before {
   border-radius: 50%;
   background: transparent;
   border: 2px solid currentcolor;
