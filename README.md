@@ -105,8 +105,7 @@ Prettier skips `content/data/` and `examples/content/data/` to keep each curated
 on one line. TypeScript, ESLint and the data checks still cover them.
 
 When entry data changes, set `asOf` in `content/data/index.ts` to the time of
-the change (UTC). Update the PubMed counts in `content/config.ts` after each new
-literature search.
+the change (UTC).
 
 Each research area, paper group and reagent class used in the data must be listed
 in `content/taxonomy.ts`; TypeScript rejects any other id. `areaAliases` maps

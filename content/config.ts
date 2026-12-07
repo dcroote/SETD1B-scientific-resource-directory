@@ -6,9 +6,6 @@ import type { SiteConfig } from "../src/types.ts";
 const gene = "SETD1B";
 const pubmedUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=SETD1B";
 
-// PubMed coverage at the last literature search. Update these with each new search.
-const pubmed = { total: 127, cancer: 32, passing: 50 };
-
 export const site = {
   gene,
   title: `${gene} Scientific Resource Directory`,
@@ -25,7 +22,7 @@ export const site = {
   },
   pubmedUrl,
   // Shown below the table: what the directory leaves out, and why. HTML.
-  scopeNote: `The ${pubmed.cancer} ${gene} cancer papers are not listed here as literature — they fall outside this directory’s focus — but ${gene} reagents and cell lines mined from the ones with readable full text have been added to Reagents and Cell lines. ${pubmed.passing} further papers mention ${gene} only in passing, out of ${pubmed.total} PubMed results. <a href="${pubmedUrl}" target="_blank" rel="noopener">See all on PubMed</a>.`,
+  scopeNote: `${gene} cancer papers and papers that only mention ${gene} in passing are left out of Papers (<a href="${pubmedUrl}" target="_blank" rel="noopener">see them on PubMed</a>), but reagents and cell lines from the cancer papers with readable full text are in Reagents and Cell lines.`,
   // Row label for antibodies with a `target`, which detect something other than the gene's protein.
   targetAntibodyLabel: "Histone mark",
   /* Brand palette, sampled from setd1bresearch.org: warm paper ground, charcoal ink,
