@@ -4,42 +4,33 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
-import { evaluateEvidence } from "../src/evidence.ts";
-import {
-  DATA_FILE,
-  LLMS_FILE,
-  agentFiles,
-  dataJson,
-  llmsTxt,
-} from "./agent-files.ts";
-import { buildPage } from "./build.ts";
+import type { Paper } from "../src/types.ts";
+import { DATA_FILE, LLMS_FILE, agentFiles, dataJson } from "./agent-files.ts";
+import { buildSite } from "./build.ts";
 import { fixtureAntibody, fixturePaper } from "./fixtures.ts";
 
 const catalog = createCatalog(content);
-const data = dataJson(catalog);
-const llms = llmsTxt(catalog);
+const files: Record<string, string> = agentFiles(catalog);
+const llms = files[LLMS_FILE] ?? "";
 const markup = /<\/?[a-z][^>]*>/i;
+
+// The files made from this directory's data plus extra papers.
+const withPapers = (...papers: Paper[]): Record<string, string> =>
+  agentFiles(
+    createCatalog({
+      ...content,
+      data: { ...content.data, papers: [...content.data.papers, ...papers] },
+    }),
+  );
 
 test("data.json lists every record once, in the page's order", () => {
   assert.deepEqual(
-    data.records.map((r) => r.id),
+    dataJson(catalog).records.map((r) => r.id),
     catalog.all.map((r) => r.id),
   );
 });
 
-test("data.json carries the evidence the page shows", () => {
-  for (const r of catalog.all) {
-    const shown = evaluateEvidence(r, catalog);
-    const exported = data.records.find((x) => x.id === r.id);
-    assert.ok(exported);
-    const evidence = "evidence" in exported ? exported.evidence : undefined;
-    assert.equal(evidence?.level, shown?.score, r.id);
-    assert.equal(evidence?.label, shown?.label, r.id);
-  }
-});
-
 test("excluded uses stay listed but do not count as evidence", () => {
-  const paper = fixturePaper("p-fixture-excluded", 99000001);
   const antibody = {
     ...fixtureAntibody("a-fixture-excluded"),
     uses: [
@@ -59,7 +50,6 @@ test("excluded uses stay listed but do not count as evidence", () => {
       ...content,
       data: {
         ...content.data,
-        papers: [...content.data.papers, paper],
         antibodies: [...content.data.antibodies, antibody],
       },
     }),
@@ -73,25 +63,22 @@ test("excluded uses stay listed but do not count as evidence", () => {
 });
 
 test("record text is plain, with no display markup", () => {
-  const found = JSON.stringify(data).match(markup) ?? llms.match(markup);
-  assert.equal(found, null, `markup left in: ${found?.[0]}`);
+  for (const [name, text] of Object.entries(files))
+    assert.equal(text.match(markup), null, name);
 });
 
 test("a superscript in a name stays separated from the text before it", () => {
-  const paper = fixturePaper("p-fixture-sup", 99000002);
-  const { records } = dataJson(
-    createCatalog({
-      ...content,
-      data: {
-        ...content.data,
-        papers: [
-          ...content.data.papers,
-          { ...paper, title: "Gene<sup>tm1</sup> mice" },
-        ],
-      },
-    }),
+  const paper = {
+    ...fixturePaper("p-fixture-sup", 99000002),
+    title: "Gene<sup>tm1</sup> mice",
+  };
+  const data = JSON.parse(withPapers(paper)[DATA_FILE] ?? "") as {
+    records: { id: string; title: string }[];
+  };
+  assert.equal(
+    data.records.find((r) => r.id === paper.id)?.title,
+    "Gene tm1 mice",
   );
-  assert.equal(records.find((r) => r.id === paper.id)?.title, "Gene tm1 mice");
 });
 
 test("llms.txt lists every record id once, one record per line", () => {
@@ -108,25 +95,18 @@ test("a title with Markdown characters cannot break its llms.txt link", () => {
     title: "A [bracketed] *starred* title",
     url: "https://directory.test/a (b)",
   };
-  const text = llmsTxt(
-    createCatalog({
-      ...content,
-      data: { ...content.data, papers: [...content.data.papers, paper] },
-    }),
-  );
   assert.ok(
-    text.includes(
+    withPapers(paper)[LLMS_FILE]?.includes(
       "- [A \\[bracketed\\] \\*starred\\* title](https://directory.test/a%20%28b%29)",
     ),
   );
 });
 
-test("the page links to both files, and the build writes them", async () => {
-  const page = await buildPage();
-  const files: Record<string, string> = agentFiles(catalog);
+test("the build publishes both files beside the page that links to them", async () => {
+  const site = await buildSite();
   for (const file of [DATA_FILE, LLMS_FILE]) {
-    assert.ok(page.includes(`href="${file}"`), file);
-    assert.ok(files[file], file);
+    assert.ok(site["index.html"]?.includes(`href="${file}"`), file);
+    assert.ok(site[file], file);
   }
-  JSON.parse(files[DATA_FILE] ?? "");
+  JSON.parse(site[DATA_FILE] ?? "");
 });

@@ -82,16 +82,17 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
-// The files for AI agents and scripts, keyed by their name beside index.html.
-export const buildAgentFiles = () => agentFiles(createCatalog(content));
-
+// Every file to publish, by its path in the output folder.
+export async function buildSite(): Promise<Record<string, string>> {
+  return {
+    "index.html": await buildPage(),
+    ...agentFiles(createCatalog(content)),
+  };
+}
 // Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
   const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
-  const files = {
-    "index.html": await buildPage(),
-    ...buildAgentFiles(),
-  };
+  const files = await buildSite();
   await mkdir(new URL(out, root), { recursive: true });
   for (const [name, text] of Object.entries(files)) {
     await writeFile(new URL(out + name, root), text);
