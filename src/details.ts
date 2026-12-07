@@ -188,7 +188,13 @@ function evidenceHtml(r: Resource, e: Evidence | null, gene: string) {
   ]
     .filter(Boolean)
     .join(" · ");
-  return `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e, false)}${applicationBadges(e)}</div><p>${esc(e.explanation)}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${antibody?.usesNote ? `<p class="src muted">${esc(antibody.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}${antibody?.citeab ? `<a href="${r.url && r.url.includes("citeab") ? r.url : `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`}" target="_blank" rel="noopener">See citations on CiteAb</a>` : ""}</section>`;
+  // The product's own CiteAb page, or a CiteAb search when only a count was curated.
+  const citeabPage =
+    antibody?.citeabUrl ??
+    (antibody?.citeab
+      ? `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`
+      : undefined);
+  return `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e, false)}${applicationBadges(e)}</div><p>${esc(e.explanation)}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${antibody?.usesNote ? `<p class="src muted">${esc(antibody.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}${citeabPage ? `<a href="${esc(citeabPage)}" target="_blank" rel="noopener">See citations on CiteAb</a>` : ""}</section>`;
 }
 
 export function detailHtml(

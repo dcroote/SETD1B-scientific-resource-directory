@@ -94,7 +94,10 @@ export interface Antibody extends Listed {
   react: string;
   url: string;
   target?: string;
+  /** CiteAb's citation count for this product. */
   citeab?: number;
+  /** This product's CiteAb page. `url` is its vendor product page. */
+  citeabUrl?: string;
   /** CiteAb application tags, omitting attributions contradicted by source review. */
   citedApps?: string;
   vendorCites?: number;

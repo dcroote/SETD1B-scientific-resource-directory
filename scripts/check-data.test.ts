@@ -135,6 +135,20 @@ test("entry links use https", () => {
   );
 });
 
+// An antibody's `url` is where to buy it. Its CiteAb page, if curated, is `citeabUrl`.
+test("antibodies link to a vendor, with any CiteAb page as citeabUrl", () => {
+  const citeab = /^https:\/\/www\.citeab\.com\//;
+  problems(
+    "antibody links",
+    catalog.antibodies.flatMap((a) => [
+      ...(citeab.test(a.url) ? [`${a.id}: url is a CiteAb page`] : []),
+      ...(a.citeabUrl && !citeab.test(a.citeabUrl)
+        ? [`${a.id}: citeabUrl is not a CiteAb page: ${a.citeabUrl}`]
+        : []),
+    ]),
+  );
+});
+
 // Each antibody is a separate product, so a link shared by two of them is a vendor's overview
 // page rather than either product's own page.
 test("antibodies link to their own pages", () => {

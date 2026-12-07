@@ -527,6 +527,11 @@ test("each gene-specific field on the page names the configured gene", (t) => {
   const { document } = openWithEntry(t, (data) =>
     data.antibodies.push(
       { ...fixtureAntibody("a-fixture-cited"), citeab: 2 },
+      {
+        ...fixtureAntibody("a-fixture-citeab-page"),
+        citeab: 2,
+        citeabUrl: "https://www.citeab.com/antibodies/1-fixture",
+      },
       fixtureAntibody("a-fixture-unused"),
       {
         ...fixtureAntibody("a-fixture-ko"),
@@ -576,6 +581,9 @@ test("each gene-specific field on the page names the configured gene", (t) => {
       `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`,
     ),
   );
+  const ownPage = drawer("a-fixture-citeab-page");
+  assert.ok(ownPage.includes("https://www.citeab.com/antibodies/1-fixture"));
+  assert.ok(!ownPage.includes("citeab.com/antibodies/search"));
   assert.ok(drawer("a-fixture-unused").includes(`full-text ${gene} papers`));
   assert.ok(drawer("a-fixture-ko").includes(`loss of ${gene}`));
 });

@@ -15,7 +15,7 @@ import { references } from "./references.ts";
 import { services } from "./services.ts";
 
 // UTC time of the last change to entry data. The build copies it into the page's JSON-LD.
-const asOf = "2026-12-07T01:02Z";
+const asOf = "2026-12-07T01:16Z";
 
 export const data: DirectoryData = {
   papers,
