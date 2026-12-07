@@ -6,6 +6,7 @@ import {
   accessFor,
   displayTitle,
   esc,
+  isExperimentalModel,
   isReview,
   TYPE_LABEL,
   type DirectoryRow,
@@ -73,8 +74,8 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
           ? "Full text partly readable"
           : "Title and abstract only",
     ]);
-  } else if (r.type === "model") {
-    facts.push(["What it is", esc(r.what)], ["Organism", esc(r.organism)]);
+  } else if (isExperimentalModel(r)) {
+    facts.push(["What it is", esc(r.what)]);
     if (r.refs.length) {
       const authors = r.refs
         .flatMap((id) => catalog.citation(id).authors.slice(-1))
@@ -131,8 +132,8 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
 }
 function accessHtml(r: Resource, catalog: Catalog) {
   const access = accessFor(r);
-  const confirm = r.type === "model" ? r.confirm : undefined;
-  const caveat = r.type === "model" ? r.caveat : undefined;
+  const confirm = isExperimentalModel(r) ? r.confirm : undefined;
+  const caveat = isExperimentalModel(r) ? r.caveat : undefined;
   if (r.type === "gap")
     return `<div class="gapnote"><strong>Open need.</strong> ${esc(r.what)}</div>${r.url ? `<a class="btn" href="${r.url}" target="_blank" rel="noopener">${esc(r.urlLabel || "See the empty search")}</a>` : ""}`;
   else if (r.type === "service" && r.contacts)

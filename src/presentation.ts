@@ -1,6 +1,6 @@
 import type {
   Access,
-  ModelKind,
+  ExperimentalModel,
   Publication,
   Resource,
   ToolKind,
@@ -30,7 +30,8 @@ export const strip = (s: string | number) =>
     .replace(/<\/?[a-z][^<>]*>/gi, "");
 export const TYPE_LABEL = {
   paper: "Paper",
-  model: "Model",
+  "cell-line": "Cell line",
+  organism: "Organism",
   dataset: "Dataset",
   antibody: "Antibody",
   reagent: "Reagent",
@@ -40,7 +41,8 @@ export const TYPE_LABEL = {
 };
 export const TYPE_PLURAL = {
   paper: "Papers",
-  model: "Models",
+  "cell-line": "Cell lines",
+  organism: "Organisms",
   dataset: "Datasets",
   antibody: "Antibodies",
   reagent: "Reagents",
@@ -48,18 +50,16 @@ export const TYPE_PLURAL = {
   service: "Services",
   gap: "Open needs",
 } satisfies Record<keyof typeof TYPE_LABEL, string>;
-// Labels for the kinds that split models and tools. A paper's `kind` is free text.
-export const KIND_LABEL: Record<ModelKind | ToolKind, string> = {
-  "cell-line": "Cell line",
-  organism: "Organism",
+export const TOOL_KIND: Record<ToolKind, string> = {
   database: "Database",
   software: "Software",
 };
+// A paper's `kind` is free text; a tool's is one of TOOL_KIND.
 export const kindLabel = (r: Resource) =>
   r.type === "paper"
     ? r.kind
-    : r.type === "model" || r.type === "tool"
-      ? KIND_LABEL[r.kind]
+    : r.type === "tool"
+      ? TOOL_KIND[r.kind]
       : undefined;
 // The type as the page labels it, followed by the record's kind.
 export function typeLabel(r: Resource) {
@@ -112,8 +112,13 @@ export const titleOf = (r: Resource) =>
     : r.type === "antibody"
       ? `${r.brand} anti-${r.antigen} ${r.name}`
       : strip(r.name);
+// Cell lines and organisms share their fields, including a `name` written in HTML.
+export const isExperimentalModel = (
+  r: Resource,
+): r is Extract<Resource, { type: ExperimentalModel["type"] }> =>
+  r.type === "cell-line" || r.type === "organism";
 export const displayTitle = (r: Resource) =>
-  r.type === "model" ? r.name : esc(titleOf(r));
+  isExperimentalModel(r) ? r.name : esc(titleOf(r));
 export const isReagent = (r: Resource) =>
   r.type === "antibody" || r.type === "reagent";
 export const isReview = (r: Resource) =>

@@ -115,15 +115,16 @@ finer-grained ids curators may also use in `areas` to the area they belong to.
 antibodies under it. Each reagent declares
 its filter class in `rclass`. An entry with no cited papers
 can omit `refs`. Put curated species on the entry
-itself. The catalog derives species for clinical papers, models with an organism,
-and antibodies with listed reactivity.
+itself; cell lines and organisms must have it. The catalog derives species for
+clinical papers and antibodies with listed reactivity.
 
-Models and tools follow the categories journals' key resources tables and RRIDs
-use. A model's `kind` is `cell-line` for cells and the cultures grown from them,
-including organoids, or `organism` for animals; its `organism` names the species.
-A tool's `kind` is `database` or `software`. Anything people sign up for, submit
-to or order, such as a registry, a matchmaking site or a clinical test, is a
-`service`. Each evidence-of-use record requires an
+Record types follow the categories journals' key resources tables and RRIDs
+use. A `cell-line` covers cells and the cultures grown from them, including
+organoids; an `organism` is an animal strain or line. A tool's `kind` is
+`database` or `software`. Anything people sign up for, submit to or order, such
+as a registry, a matchmaking site or a clinical test, is a `service`. Each id
+starts with its type's prefix: `p` for papers, then `c-`, `o-`, `d-`, `a-`,
+`rg-`, `t-`, `s-` and `g-`. Each evidence-of-use record requires an
 explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
 `excluded`. Excluded citations remain visible with the reason in `note`, but
 do not count as evidence of use.

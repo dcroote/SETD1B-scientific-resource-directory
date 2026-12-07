@@ -13,6 +13,7 @@ import {
   TYPE_LABEL,
   TYPE_PLURAL,
   accessFor,
+  isExperimentalModel,
   kindLabel,
   strip,
   titleOf,
@@ -47,7 +48,7 @@ function exportRecord(r: Resource, catalog: Catalog) {
     typeLabel: TYPE_LABEL[r.type],
     title: titleOf(r),
     // The one HTML field in a record, as plain text like every other field.
-    ...(r.type === "model" && { name: strip(r.name) }),
+    ...(isExperimentalModel(r) && { name: strip(r.name) }),
     areas: r.areas.map((id) => catalog.area(id).name),
     refs: r.refs.map((id) => publication(catalog, id)),
     howToGet: accessFor(r)?.name,
@@ -57,9 +58,7 @@ function exportRecord(r: Resource, catalog: Catalog) {
     ...(r.type === "reagent" && {
       reagentClass: catalog.taxonomy.reagentClasses[r.rclass],
     }),
-    ...((r.type === "model" || r.type === "tool") && {
-      kindLabel: kindLabel(r),
-    }),
+    ...(r.type === "tool" && { kindLabel: kindLabel(r) }),
     ...(evidence && {
       evidence: {
         level: evidence.score,
@@ -92,7 +91,7 @@ export function dataJson(catalog: Catalog) {
     ...(site.condition && { condition: site.condition }),
     asOf,
     scope: strip(site.scopeNote),
-    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`rrid\` is its ID in the Antibody Registry (antibodyregistry.org). A model's \`kind\` is \`cell-line\` or \`organism\`, and a tool's is \`database\` or \`software\`. Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
+    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`rrid\` is its ID in the Antibody Registry (antibodyregistry.org). A tool's \`kind\` is \`database\` or \`software\`. Cell lines, organisms, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
     evidenceLevels: EVIDENCE_LEVELS,
     useStatuses: Object.fromEntries(
       Object.entries(USE_STATUS).map(([status, { label }]) => [status, label]),
@@ -138,7 +137,7 @@ export function llmsTxt(data: ReturnType<typeof dataJson>) {
       `Compiled for the ${data.organization.name} (${data.organization.url}). Data as of ${data.asOf}.`,
       `Every record below, with its full details, cited papers and each published use behind its evidence, is in [${DATA_FILE}](${DATA_FILE}). Prefer it for anything beyond this summary. ${HOW_TO_OPEN}`,
       "## How evidence is graded",
-      "Models, antibodies and reagents are scored from the published uses curators found:",
+      "Cell lines, organisms, antibodies and reagents are scored from the published uses curators found:",
       data.evidenceLevels.map((l) => `- ${l.score}: ${l.name}`).join("\n"),
       "Each use has a curation status:",
       Object.entries(data.useStatuses)

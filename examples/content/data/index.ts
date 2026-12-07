@@ -11,11 +11,13 @@ export const data: DirectoryData = {
     {type:'paper', id:'p99000101', pmid:99000101, doi:'10.5555/example-case', year:2024, au:'Doe J', title:'Example case report of an EXMPL1 variant.', jr:'Example J', url:'https://pubmed.ncbi.nlm.nih.gov/99000101/', group:'patients', kind:'Case report', areas:['clinical'], authors:['Doe J', 'Roe R'], nrep:'1 child', inst:'Example University', contacts:[['Jane Doe', 'jane.doe@example.org']], variants:['NM_000000.1 c.100C>T p.(Arg34Ter), de novo'], fulltext:true},
     {type:'paper', id:'p-example-doi', pmid:null, doi:'10.5555/example-study', year:2025, au:'Roe R', title:'Example lab study of Exmpl1 in mice.', jr:'Example Lab J', url:'https://doi.org/10.5555/example-study', group:'lab', kind:'Mouse study', areas:['models'], species:['Mouse'], authors:['Roe R'], fulltext:true},
   ],
-  models: [
-    {type:'model', id:'m-example', kind:'organism', name:'<i>Exmpl1</i> knockout mouse', plain:'Exmpl1 knockout mouse', what:'Whole-body knockout mouse', organism:'Mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
+  organisms: [
+    {type:'organism', id:'o-example', species:['Mouse'], name:'<i>Exmpl1</i> knockout mouse', plain:'Exmpl1 knockout mouse', what:'Whole-body knockout mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
       {status:'verified', doi:'10.5555/example-study', year:2025, au:'Roe R', jr:'Example Lab J', app:'Behavior and RNA-seq', lab:'Roe lab', src:'Full text'}
     ]},
-    {type:'model', id:'m-example-cells', kind:'cell-line', name:'<i>EXMPL1</i> knockout HEK293 cells', plain:'EXMPL1 knockout HEK293 cells', what:'Human knockout cell line, CRISPR', organism:'Human', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
+  ],
+  cellLines: [
+    {type:'cell-line', id:'c-example', species:['Human'], name:'<i>EXMPL1</i> knockout HEK293 cells', plain:'EXMPL1 knockout HEK293 cells', what:'Human knockout cell line, CRISPR', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
   ],
   antibodies: [
     {type:'antibody', id:'a-EX001', name:'EX-001', brand:'Example Antibodies', host:'Rabbit polyclonal', apps:'WB, IHC', react:'Human, mouse', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-001', areas:['models'], uses:[
@@ -30,8 +32,8 @@ export const data: DirectoryData = {
     {type:'dataset', id:'d-example', species:['Mouse'], name:'GEO GSE000000: Exmpl1 knockout RNA-seq', what:'Bulk RNA-seq of knockout and control brain', access:'open', where:'GEO', url:'https://example.org/geo/GSE000000', areas:['models'], refs:['10.5555/example-study']},
   ],
   tools: [
-    {type:'tool', id:'r-example', kind:'database', species:['Human'], name:'Gene database entry: EXMPL1', what:'Gene summary and identifiers', access:'open', where:'Example database', url:'https://example.org/gene/EXMPL1', areas:['clinical']},
-    {type:'tool', id:'r-example-tool', kind:'software', species:['Human'], name:'Example analysis tool', what:'Open-source pipeline that handles EXMPL1 data', access:'open', where:'GitHub', url:'https://example.org/tool', areas:['clinical']},
+    {type:'tool', id:'t-example', kind:'database', species:['Human'], name:'Gene database entry: EXMPL1', what:'Gene summary and identifiers', access:'open', where:'Example database', url:'https://example.org/gene/EXMPL1', areas:['clinical']},
+    {type:'tool', id:'t-example-software', kind:'software', species:['Human'], name:'Example analysis tool', what:'Open-source pipeline that handles EXMPL1 data', access:'open', where:'GitHub', url:'https://example.org/tool', areas:['clinical']},
   ],
   services: [
     {type:'service', id:'s-example', species:['Human'], name:'Example clinical test', what:'Clinical test that includes EXMPL1', access:'clinician', where:'Example Lab', url:'https://example.org/test', areas:['clinical'], contacts:[['Example Lab', 'lab@example.org']]},

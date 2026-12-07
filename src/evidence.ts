@@ -117,7 +117,12 @@ function strength(
 }
 
 export function evaluateEvidence(r: Resource, context: EvidenceContext) {
-  if (r.type !== "antibody" && r.type !== "model" && r.type !== "reagent")
+  if (
+    r.type !== "cell-line" &&
+    r.type !== "organism" &&
+    r.type !== "antibody" &&
+    r.type !== "reagent"
+  )
     return null;
   const uses = [...(r.uses ?? [])].sort(
     (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,

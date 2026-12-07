@@ -25,7 +25,7 @@ export const site = {
   },
   pubmedUrl,
   // Shown below the table: what the directory leaves out, and why. HTML.
-  scopeNote: `The ${pubmed.cancer} ${gene} cancer papers are not listed here as literature — they fall outside this directory’s focus — but ${gene} reagents and cell lines mined from the ones with readable full text have been added to Reagents and Models. ${pubmed.passing} further papers mention ${gene} only in passing, out of ${pubmed.total} PubMed results. <a href="${pubmedUrl}" target="_blank" rel="noopener">See all on PubMed</a>.`,
+  scopeNote: `The ${pubmed.cancer} ${gene} cancer papers are not listed here as literature — they fall outside this directory’s focus — but ${gene} reagents and cell lines mined from the ones with readable full text have been added to Reagents and Cell lines. ${pubmed.passing} further papers mention ${gene} only in passing, out of ${pubmed.total} PubMed results. <a href="${pubmedUrl}" target="_blank" rel="noopener">See all on PubMed</a>.`,
   // Row label for antibodies with a `target`, which detect something other than the gene's protein.
   targetAntibodyLabel: "Histone mark",
   /* Brand palette, sampled from setd1bresearch.org: warm paper ground, charcoal ink,

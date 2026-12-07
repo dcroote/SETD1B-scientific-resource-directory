@@ -11,6 +11,7 @@ import {
   esc,
   titleOf,
   typeLabel,
+  isExperimentalModel,
   isReagent,
   isReview,
   shortCitation,
@@ -80,7 +81,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     fit();
   }
   const htmlTitle = (r: Resource) =>
-    r.type === "model"
+    isExperimentalModel(r)
       ? r.name
       : r.type === "antibody"
         ? `${esc(r.brand)} anti-${esc(r.antigen)} <span class="mono">${esc(r.name)}</span>`
@@ -164,16 +165,8 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }[] = [
     { id: "all", name: "All", matches: () => true },
     { id: "paper", name: TYPE_PLURAL.paper },
-    {
-      id: "cell-line",
-      name: "Cell lines",
-      matches: (r) => r.type === "model" && r.kind === "cell-line",
-    },
-    {
-      id: "organism",
-      name: "Organisms",
-      matches: (r) => r.type === "model" && r.kind === "organism",
-    },
+    { id: "cell-line", name: TYPE_PLURAL["cell-line"] },
+    { id: "organism", name: TYPE_PLURAL.organism },
     { id: "dataset", name: TYPE_PLURAL.dataset },
     { id: "reagents", name: "Reagents", matches: isReagent },
     { id: "tool", name: TYPE_PLURAL.tool },
@@ -294,7 +287,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function metaOf(r: DirectoryRow) {
     if (r.type === "paper")
       return `${authorLine(r)} · <i>${esc(r.jr)}</i> · <span class="mono">${r.pmid === null ? "DOI " + esc(r.doi) : "PMID " + r.pmid}</span>${r.lang ? " · in " + r.lang : ""}${r.nrep ? " · " + state.query.highlight(r.nrep) : ""}`;
-    if (r.type === "model")
+    if (isExperimentalModel(r))
       return `${esc(r.what)}${r.refs.length ? " · described in " + r.refs.map(citation).map(shortCitation).join(", ") : ""}${refAuthorHit(r)}`;
     if (r.type === "antibody")
       return [
@@ -317,7 +310,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function accessCell(r: Resource) {
     const A = accessFor(r);
     let out = A ? `<span class="pill ${A.pill}">${A.short}</span>` : "";
-    if (r.type === "model" && r.confirm)
+    if (isExperimentalModel(r) && r.confirm)
       out += '<span class="pill confirm">Confirm</span>';
     if (r.type === "paper" && r.alias)
       out += `<span class="pill confirm mono" title="Indexed under the older gene name">${r.alias}</span>`;

@@ -72,25 +72,31 @@ interface Listed extends Entry {
   /** Supporting files or alternate access points for this resource. */
   links?: { label: string; url: string }[];
 }
-/** The two kinds of experimental model, as journals' key resources tables list them. */
-export type ModelKind = "cell-line" | "organism";
-// Text fields are plain text, which the page escapes. The only HTML fields are a model's
-// `name` and the site's `scopeNote`.
-export interface Model extends Listed {
-  type: "model";
-  /** `cell-line` for cells and the cultures grown from them, `organism` for animals. */
-  kind: ModelKind;
+// Text fields are plain text, which the page escapes. The only HTML fields are the `name` of
+// an experimental model and the site's `scopeNote`.
+/** The fields cell lines and organisms share. */
+interface ModelFields extends Listed {
   /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
   name: string;
   what: string;
   plain: string;
-  /** The species: for a cell line, the species it comes from. */
-  organism: string;
+  /** For a cell line, the species it comes from. */
+  species: string[];
   holder?: string;
   confirm?: true | string;
   caveat?: string;
   uses?: Use[];
 }
+/** Cells and the cultures grown from them, such as differentiated neurons and organoids. */
+export interface CellLine extends ModelFields {
+  type: "cell-line";
+}
+/** Animal strains and lines. */
+export interface Organism extends ModelFields {
+  type: "organism";
+}
+/** Journals' key resources tables list both as "Experimental models". */
+export type ExperimentalModel = CellLine | Organism;
 export interface Antibody extends Listed {
   type: "antibody";
   brand: string;
@@ -140,7 +146,8 @@ export interface Gap extends Entry {
 }
 export interface DirectoryData {
   papers: Paper[];
-  models: Model[];
+  cellLines: CellLine[];
+  organisms: Organism[];
   datasets: Dataset[];
   antibodies: Antibody[];
   reagents: Reagent[];
@@ -203,7 +210,15 @@ export interface Content {
   data: DirectoryData;
 }
 export type RawResource =
-  Paper | Model | Antibody | Reagent | Dataset | Service | Tool | Gap;
+  | Paper
+  | CellLine
+  | Organism
+  | Antibody
+  | Reagent
+  | Dataset
+  | Service
+  | Tool
+  | Gap;
 interface CatalogFields {
   areas: Area[];
   refs: CitationId[];
