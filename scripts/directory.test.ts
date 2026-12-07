@@ -8,7 +8,7 @@ import { createCatalog } from "../src/catalog.ts";
 import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
 import { STATE_KEY, THEME_KEY } from "../src/storage.ts";
-import type { DirectoryData } from "../src/types.ts";
+import type { DirectoryData, ModelKind, Resource } from "../src/types.ts";
 import {
   area,
   fixtureAntibody,
@@ -16,6 +16,7 @@ import {
   fixtureModel,
   fixturePaper,
   fixtureReagent,
+  fixtureTool,
   reagentClass,
 } from "./fixtures.ts";
 
@@ -213,7 +214,8 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
       plain: "Uncited model fixture",
       where: "Fixture repository",
       id: "m-test-uncited",
-      type: "organism",
+      type: "model",
+      kind: "organism",
       name: "Uncited model fixture",
       what: "Model without a linked publication",
       organism: "Mouse",
@@ -302,35 +304,30 @@ test("each resource appears on the tab for its catalog type", (t) => {
       fixtureModel("m-test-cells", "Fixture cells", "cell-line"),
       fixtureModel("m-test-mice", "Fixture mice", "organism"),
     );
-    for (const kind of ["database", "software"] as const)
-      data.tools.push({
-        what: "Tool fixture",
-        where: "Fixture host",
-        url: "https://directory.test/" + kind,
-        id: "r-test-" + kind,
-        type: "tool",
-        kind,
-        name: `Fixture ${kind}`,
-        areas: [area],
-        species: ["Human"],
-        access: "open",
-      });
+    data.tools.push(
+      fixtureTool("r-test-database", "database"),
+      fixtureTool("r-test-software", "software"),
+    );
   });
-  const typesByTab = {
-    paper: ["paper"],
-    "cell-line": ["cell-line"],
-    organism: ["organism"],
-    dataset: ["dataset"],
-    reagents: ["reagent", "antibody"],
-    tool: ["tool"],
-    service: ["service"],
-    gap: ["gap"],
+  const ofType =
+    (...types: string[]) =>
+    (r: Resource) =>
+      types.includes(r.type);
+  const model = (kind: ModelKind) => (r: Resource) =>
+    r.type === "model" && r.kind === kind;
+  const rowsByTab = {
+    paper: ofType("paper"),
+    "cell-line": model("cell-line"),
+    organism: model("organism"),
+    dataset: ofType("dataset"),
+    reagents: ofType("reagent", "antibody"),
+    tool: ofType("tool"),
+    service: ofType("service"),
+    gap: ofType("gap"),
   };
-  for (const [tab, types] of Object.entries(typesByTab)) {
+  for (const [tab, belongs] of Object.entries(rowsByTab)) {
     element(document, "#tab-" + tab).click();
-    const expected = Array.from(catalog.all)
-      .filter((r) => types.includes(r.type))
-      .map((r) => r.id);
+    const expected = catalog.all.filter(belongs).map((r) => r.id);
     assert.deepEqual(rowIds(document).sort(), expected.sort(), tab);
   }
 });

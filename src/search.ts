@@ -31,8 +31,7 @@ export function searchText(r: Resource, catalog: Catalog) {
         ...(r.contacts ?? []).flat(),
       );
       break;
-    case "cell-line":
-    case "organism":
+    case "model":
       fields.push(r.plain, r.holder);
       break;
     case "antibody":

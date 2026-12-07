@@ -8,7 +8,6 @@ import type {
   RawResource,
   Resource,
 } from "./types.ts";
-import { isModel } from "./presentation.ts";
 
 export const SPECIES_ORDER = [
   "Human",
@@ -59,7 +58,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
       taxonomy.paperGroups[resource.group].clinical
     )
       return ["Human"];
-    if (isModel(resource)) {
+    if (resource.type === "model") {
       const firstWord = resource.organism.split(" ", 1)[0]?.toLowerCase() ?? "";
       return [speciesByName.get(firstWord) ?? resource.organism];
     }

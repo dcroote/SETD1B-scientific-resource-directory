@@ -6,10 +6,13 @@ import type {
   Antibody,
   Dataset,
   Model,
+  ModelKind,
   Paper,
   PaperGroup,
   Reagent,
   ReagentClass,
+  Tool,
+  ToolKind,
 } from "../src/types.ts";
 
 const { areas, paperGroups, reagentClasses } = content.taxonomy;
@@ -70,10 +73,11 @@ export function fixtureAntibody(id: string, react = "Human, mouse"): Antibody {
 export function fixtureModel(
   id: string,
   name: string,
-  type: Model["type"] = "organism",
+  kind: ModelKind = "organism",
 ): Model {
   return {
-    type,
+    type: "model",
+    kind,
     id,
     name,
     plain: name,
@@ -110,6 +114,21 @@ export function fixtureDataset(id: string, species = ["Human"]): Dataset {
     species,
     access: "open",
     where: "Fixture repository",
+    url: link(id),
+    areas: [area],
+  };
+}
+
+export function fixtureTool(id: string, kind: ToolKind): Tool {
+  return {
+    type: "tool",
+    kind,
+    id,
+    name: `Fixture ${kind} ${id}`,
+    what: "Tool fixture",
+    species: ["Human"],
+    access: "open",
+    where: "Fixture host",
     url: link(id),
     areas: [area],
   };

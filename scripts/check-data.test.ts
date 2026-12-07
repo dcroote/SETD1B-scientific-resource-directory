@@ -7,14 +7,12 @@ import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import { USE_STATUS } from "../src/evidence.ts";
-import { isModel } from "../src/presentation.ts";
 import type { Publication } from "../src/types.ts";
 import { fixturePaper } from "./fixtures.ts";
 
 const TYPES = new Set([
   "paper",
-  "cell-line",
-  "organism",
+  "model",
   "dataset",
   "antibody",
   "reagent",
@@ -185,7 +183,8 @@ test("markup appears only in HTML fields", () => {
     else if (value && typeof value === "object")
       for (const [key, v] of Object.entries(value)) check(v, `${path}.${key}`);
   }
-  for (const r of catalog.all) check(isModel(r) ? { ...r, name: "" } : r, r.id);
+  for (const r of catalog.all)
+    check(r.type === "model" ? { ...r, name: "" } : r, r.id);
   problems("markup in plain-text fields", found);
 });
 

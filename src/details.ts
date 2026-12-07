@@ -6,7 +6,6 @@ import {
   accessFor,
   displayTitle,
   esc,
-  isModel,
   isReview,
   TYPE_LABEL,
   type DirectoryRow,
@@ -74,11 +73,8 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
           ? "Full text partly readable"
           : "Title and abstract only",
     ]);
-  } else if (isModel(r)) {
-    facts.push(
-      ["What it is", esc(r.what)],
-      [r.type === "cell-line" ? "Species" : "Organism", esc(r.organism)],
-    );
+  } else if (r.type === "model") {
+    facts.push(["What it is", esc(r.what)], ["Organism", esc(r.organism)]);
     if (r.refs.length) {
       const authors = r.refs
         .flatMap((id) => catalog.citation(id).authors.slice(-1))
@@ -107,10 +103,6 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
       ]);
     if (r.target) facts.push(["Target", esc(r.target)]);
     if (r.usedIn) facts.push(["Used in", esc(r.usedIn)]);
-  } else if (r.type === "tool" && r.kind === "database") {
-    facts.push(["What it holds", esc(r.what)]);
-    if (r.where) facts.push(["Hosted by", esc(r.where)]);
-    if (r.note) facts.push(["Notes", hl(r.note)]);
   } else if (r.type !== "gap") {
     facts.push(["What it is", hl(r.what)]);
     if (r.where) facts.push(["Where", esc(r.where)]);
@@ -139,8 +131,8 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
 }
 function accessHtml(r: Resource, catalog: Catalog) {
   const access = accessFor(r);
-  const confirm = isModel(r) ? r.confirm : undefined;
-  const caveat = isModel(r) ? r.caveat : undefined;
+  const confirm = r.type === "model" ? r.confirm : undefined;
+  const caveat = r.type === "model" ? r.caveat : undefined;
   if (r.type === "gap")
     return `<div class="gapnote"><strong>Open need.</strong> ${esc(r.what)}</div>${r.url ? `<a class="btn" href="${r.url}" target="_blank" rel="noopener">${esc(r.urlLabel || "See the empty search")}</a>` : ""}`;
   else if (r.type === "service" && r.contacts)

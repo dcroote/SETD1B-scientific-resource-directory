@@ -73,12 +73,13 @@ interface Listed extends Entry {
   links?: { label: string; url: string }[];
 }
 /** The two kinds of experimental model, as journals' key resources tables list them. */
-export type ModelType = "cell-line" | "organism";
+export type ModelKind = "cell-line" | "organism";
 // Text fields are plain text, which the page escapes. The only HTML fields are a model's
 // `name` and the site's `scopeNote`.
 export interface Model extends Listed {
+  type: "model";
   /** `cell-line` for cells and the cultures grown from them, `organism` for animals. */
-  type: ModelType;
+  kind: ModelKind;
   /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
   name: string;
   what: string;

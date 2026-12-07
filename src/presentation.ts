@@ -1,6 +1,6 @@
 import type {
   Access,
-  ModelType,
+  ModelKind,
   Publication,
   Resource,
   ToolKind,
@@ -30,8 +30,7 @@ export const strip = (s: string | number) =>
     .replace(/<\/?[a-z][^<>]*>/gi, "");
 export const TYPE_LABEL = {
   paper: "Paper",
-  "cell-line": "Cell line",
-  organism: "Organism",
+  model: "Model",
   dataset: "Dataset",
   antibody: "Antibody",
   reagent: "Reagent",
@@ -41,8 +40,7 @@ export const TYPE_LABEL = {
 };
 export const TYPE_PLURAL = {
   paper: "Papers",
-  "cell-line": "Cell lines",
-  organism: "Organisms",
+  model: "Models",
   dataset: "Datasets",
   antibody: "Antibodies",
   reagent: "Reagents",
@@ -50,18 +48,24 @@ export const TYPE_PLURAL = {
   service: "Services",
   gap: "Open needs",
 } satisfies Record<keyof typeof TYPE_LABEL, string>;
-export const TOOL_KIND: Record<ToolKind, string> = {
+// Labels for the kinds that split models and tools. A paper's `kind` is free text.
+export const KIND_LABEL: Record<ModelKind | ToolKind, string> = {
+  "cell-line": "Cell line",
+  organism: "Organism",
   database: "Database",
   software: "Software",
 };
-// The type as the page labels it, with a paper's kind or a tool's kind after it.
-export const typeLabel = (r: Resource) =>
-  TYPE_LABEL[r.type] +
-  (r.type === "paper" && r.kind
-    ? " · " + esc(r.kind)
-    : r.type === "tool"
-      ? " · " + TOOL_KIND[r.kind]
-      : "");
+export const kindLabel = (r: Resource) =>
+  r.type === "paper"
+    ? r.kind
+    : r.type === "model" || r.type === "tool"
+      ? KIND_LABEL[r.kind]
+      : undefined;
+// The type as the page labels it, followed by the record's kind.
+export function typeLabel(r: Resource) {
+  const kind = kindLabel(r);
+  return TYPE_LABEL[r.type] + (kind ? " · " + esc(kind) : "");
+}
 export const ACCESS = [
   {
     id: "repository",
@@ -108,13 +112,8 @@ export const titleOf = (r: Resource) =>
     : r.type === "antibody"
       ? `${r.brand} anti-${r.antigen} ${r.name}`
       : strip(r.name);
-// Cell lines and organisms share their fields and how their evidence is scored.
-export const isModel = <T extends { type: string }>(
-  r: T,
-): r is Extract<T, { type: ModelType }> =>
-  r.type === "cell-line" || r.type === "organism";
 export const displayTitle = (r: Resource) =>
-  isModel(r) ? r.name : esc(titleOf(r));
+  r.type === "model" ? r.name : esc(titleOf(r));
 export const isReagent = (r: Resource) =>
   r.type === "antibody" || r.type === "reagent";
 export const isReview = (r: Resource) =>

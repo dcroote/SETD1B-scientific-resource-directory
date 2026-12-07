@@ -119,7 +119,7 @@ itself. The catalog derives species for clinical papers, models with an organism
 and antibodies with listed reactivity.
 
 Models and tools follow the categories journals' key resources tables and RRIDs
-use. A model's type is `cell-line` for cells and the cultures grown from them,
+use. A model's `kind` is `cell-line` for cells and the cultures grown from them,
 including organoids, or `organism` for animals; its `organism` names the species.
 A tool's `kind` is `database` or `software`. Anything people sign up for, submit
 to or order, such as a registry, a matchmaking site or a clinical test, is a

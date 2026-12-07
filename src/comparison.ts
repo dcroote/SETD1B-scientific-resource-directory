@@ -4,7 +4,6 @@ import {
   accessFor,
   displayTitle,
   esc,
-  isModel,
   shortCitation,
   strip,
   TYPE_LABEL,
@@ -78,9 +77,11 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
         : undefined,
     );
   }
-  if (items.some(isModel)) {
-    field("Organism", (r) => (isModel(r) ? esc(r.organism) : undefined));
-    field("What it is", (r) => (isModel(r) ? esc(r.what) : undefined));
+  if (items.some((r) => r.type === "model")) {
+    field("Organism", (r) =>
+      r.type === "model" ? esc(r.organism) : undefined,
+    );
+    field("What it is", (r) => (r.type === "model" ? esc(r.what) : undefined));
     field(
       "Described in",
       (r) =>
@@ -128,7 +129,7 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
     }
   }
   field("Details", (r) =>
-    r.type !== "paper" && r.type !== "antibody" && !isModel(r)
+    r.type !== "paper" && r.type !== "model" && r.type !== "antibody"
       ? esc(r.what)
       : undefined,
   );

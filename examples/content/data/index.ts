@@ -12,10 +12,10 @@ export const data: DirectoryData = {
     {type:'paper', id:'p-example-doi', pmid:null, doi:'10.5555/example-study', year:2025, au:'Roe R', title:'Example lab study of Exmpl1 in mice.', jr:'Example Lab J', url:'https://doi.org/10.5555/example-study', group:'lab', kind:'Mouse study', areas:['models'], species:['Mouse'], authors:['Roe R'], fulltext:true},
   ],
   models: [
-    {type:'organism', id:'m-example', name:'<i>Exmpl1</i> knockout mouse', plain:'Exmpl1 knockout mouse', what:'Whole-body knockout mouse', organism:'Mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
+    {type:'model', id:'m-example', kind:'organism', name:'<i>Exmpl1</i> knockout mouse', plain:'Exmpl1 knockout mouse', what:'Whole-body knockout mouse', organism:'Mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
       {status:'verified', doi:'10.5555/example-study', year:2025, au:'Roe R', jr:'Example Lab J', app:'Behavior and RNA-seq', lab:'Roe lab', src:'Full text'}
     ]},
-    {type:'cell-line', id:'m-example-cells', name:'<i>EXMPL1</i> knockout HEK293 cells', plain:'EXMPL1 knockout HEK293 cells', what:'Human knockout cell line, CRISPR', organism:'Human', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
+    {type:'model', id:'m-example-cells', kind:'cell-line', name:'<i>EXMPL1</i> knockout HEK293 cells', plain:'EXMPL1 knockout HEK293 cells', what:'Human knockout cell line, CRISPR', organism:'Human', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
   ],
   antibodies: [
     {type:'antibody', id:'a-EX001', name:'EX-001', brand:'Example Antibodies', host:'Rabbit polyclonal', apps:'WB, IHC', react:'Human, mouse', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-001', areas:['models'], uses:[
