@@ -135,6 +135,20 @@ test("entry links use https", () => {
   );
 });
 
+// Each antibody is a separate product, so a link shared by two of them is a vendor's overview
+// page rather than either product's own page.
+test("antibodies link to their own pages", () => {
+  const idsByUrl = new Map<string, string[]>();
+  for (const { url, id } of catalog.antibodies)
+    idsByUrl.set(url, [...(idsByUrl.get(url) ?? []), id]);
+  problems(
+    "antibodies sharing a link",
+    [...idsByUrl]
+      .filter(([, ids]) => ids.length > 1)
+      .map(([url, ids]) => `${url}: ${ids.join(", ")}`),
+  );
+});
+
 test("supporting links have labels and HTTPS destinations", () => {
   for (const entry of catalog.all) {
     if (!("links" in entry)) continue;
