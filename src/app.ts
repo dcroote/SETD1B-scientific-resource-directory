@@ -170,7 +170,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     { id: "dataset", name: TYPE_PLURAL.dataset },
     { id: "reagents", name: "Reagents", matches: isReagent },
     { id: "tool", name: TYPE_PLURAL.tool },
-    { id: "service", name: TYPE_PLURAL.service },
+    { id: "patient", name: TYPE_PLURAL.patient },
     { id: "gap", name: TYPE_PLURAL.gap },
   ];
   const TABS: Tab[] = tabDefinitions.map(
@@ -301,7 +301,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     if (
       r.type === "dataset" ||
       r.type === "reagent" ||
-      r.type === "service" ||
+      r.type === "patient" ||
       r.type === "tool"
     )
       return state.query.highlight(r.what || "");

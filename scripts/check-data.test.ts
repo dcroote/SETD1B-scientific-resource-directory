@@ -20,7 +20,7 @@ const ID_PREFIX: Record<Resource["type"], string> = {
   antibody: "a-",
   reagent: "rg-",
   tool: "t-",
-  service: "s-",
+  patient: "pt-",
   gap: "g-",
 };
 const TYPES = new Set(Object.keys(ID_PREFIX));

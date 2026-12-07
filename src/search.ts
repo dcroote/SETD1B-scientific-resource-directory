@@ -45,7 +45,7 @@ export function searchText(r: Resource, catalog: Catalog) {
         r.rrid && `RRID:${r.rrid}`,
       );
       break;
-    case "service":
+    case "patient":
       fields.push(...(r.contacts ?? []).flat());
       break;
   }

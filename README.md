@@ -8,7 +8,7 @@
 
 A curated directory of SETD1B research from the
 [SETD1B Research Foundation](https://setd1bresearch.org): papers, cell lines,
-organisms, datasets, reagents, tools, services and open needs, with where to
+organisms, datasets, reagents, tools, patient resources and open needs, with where to
 get each resource and the published evidence behind it.
 
 The site is a single static page with no framework and no runtime
@@ -120,10 +120,11 @@ clinical papers and antibodies with listed reactivity.
 Record types follow the categories journals' key resources tables and RRIDs
 use. A `cell-line` covers cells and the cultures grown from them, including
 organoids; an `organism` is an animal strain or line. A tool's `kind` is
-`database` or `software`. Anything people sign up for, submit to or order, such
-as a registry, a matchmaking site or a clinical test, is a `service`. Each id
-starts with its type's prefix: `p` for papers, then `c-`, `o-`, `d-`, `a-`,
-`rg-`, `t-`, `s-` and `g-`. Each evidence-of-use record requires an
+`database` or `software`. A way to reach, find or diagnose people with the
+condition, such as a family registry, a matchmaking site, an expert to consult,
+an advocacy group or a clinical test, is a `patient` resource, listed under
+Patients. Each id starts with its type's prefix: `p` for papers, then `c-`,
+`o-`, `d-`, `a-`, `rg-`, `t-`, `pt-` and `g-`. Each evidence-of-use record requires an
 explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
 `excluded`. Excluded citations remain visible with the reason in `note`, but
 do not count as evidence of use.

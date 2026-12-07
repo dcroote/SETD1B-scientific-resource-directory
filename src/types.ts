@@ -124,8 +124,8 @@ export interface Dataset extends Listed {
   what: string;
   url: string;
 }
-export interface Service extends Listed {
-  type: "service";
+export interface PatientResource extends Listed {
+  type: "patient";
   what: string;
   url: string;
   contacts?: Contact[];
@@ -152,7 +152,7 @@ export interface DirectoryData {
   antibodies: Antibody[];
   reagents: Reagent[];
   tools: Tool[];
-  services: Service[];
+  patients: PatientResource[];
   gaps: Gap[];
   citationStubs: Publication[];
   /** UTC time of the last change to entry data. */
@@ -216,7 +216,7 @@ export type RawResource =
   | Antibody
   | Reagent
   | Dataset
-  | Service
+  | PatientResource
   | Tool
   | Gap;
 interface CatalogFields {
