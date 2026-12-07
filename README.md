@@ -7,8 +7,8 @@
 ## About
 
 A curated directory of SETD1B research from the
-[SETD1B Research Foundation](https://setd1bresearch.org): papers, models,
-datasets, reagents, references, tools, services and open needs, with where to
+[SETD1B Research Foundation](https://setd1bresearch.org): papers, cell lines,
+organisms, datasets, reagents, tools, services and open needs, with where to
 get each resource and the published evidence behind it.
 
 The site is a single static page with no framework and no runtime
@@ -105,8 +105,7 @@ Prettier skips `content/data/` and `examples/content/data/` to keep each curated
 on one line. TypeScript, ESLint and the data checks still cover them.
 
 When entry data changes, set `asOf` in `content/data/index.ts` to the time of
-the change (UTC). Update the PubMed counts in `content/config.ts` after each new
-literature search.
+the change (UTC).
 
 Each research area, paper group and reagent class used in the data must be listed
 in `content/taxonomy.ts`; TypeScript rejects any other id. `areaAliases` maps
@@ -115,8 +114,16 @@ finer-grained ids curators may also use in `areas` to the area they belong to.
 antibodies under it. Each reagent declares
 its filter class in `rclass`. An entry with no cited papers
 can omit `refs`. Put curated species on the entry
-itself. The catalog derives species for clinical papers, models with an organism,
-and antibodies with listed reactivity. Each evidence-of-use record requires an
+itself; cell lines and organisms must have it. The catalog derives species for
+clinical papers and antibodies with listed reactivity.
+
+Record types follow the categories journals' key resources tables and RRIDs
+use. A `cell-line` covers cells and the cultures grown from them, including
+organoids; an `organism` is an animal strain or line. A tool's `kind` is
+`database` or `software`. Anything people sign up for, submit to or order, such
+as a registry, a matchmaking site or a clinical test, is a `service`. Each id
+starts with its type's prefix: `p` for papers, then `c-`, `o-`, `d-`, `a-`,
+`rg-`, `t-`, `s-` and `g-`. Each evidence-of-use record requires an
 explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
 `excluded`. Excluded citations remain visible with the reason in `note`, but
 do not count as evidence of use.

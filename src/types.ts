@@ -72,20 +72,31 @@ interface Listed extends Entry {
   /** Supporting files or alternate access points for this resource. */
   links?: { label: string; url: string }[];
 }
-// Text fields are plain text, which the page escapes. The only HTML fields are a model's
-// `name` and the site's `scopeNote`.
-export interface Model extends Listed {
-  type: "model";
+// Text fields are plain text, which the page escapes. The only HTML fields are the `name` of
+// an experimental model and the site's `scopeNote`.
+/** The fields cell lines and organisms share. */
+interface ModelFields extends Listed {
   /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
   name: string;
   what: string;
   plain: string;
-  organism: string;
+  /** For a cell line, the species it comes from. */
+  species: string[];
   holder?: string;
   confirm?: true | string;
   caveat?: string;
   uses?: Use[];
 }
+/** Cells and the cultures grown from them, such as differentiated neurons and organoids. */
+export interface CellLine extends ModelFields {
+  type: "cell-line";
+}
+/** Animal strains and lines. */
+export interface Organism extends ModelFields {
+  type: "organism";
+}
+/** Journals' key resources tables list both as "Experimental models". */
+export type ExperimentalModel = CellLine | Organism;
 export interface Antibody extends Listed {
   type: "antibody";
   brand: string;
@@ -113,23 +124,19 @@ export interface Dataset extends Listed {
   what: string;
   url: string;
 }
-export interface Reference extends Listed {
-  type: "reference";
-  what: string;
-  url: string;
-  rclass?: "tool";
-}
 export interface Service extends Listed {
   type: "service";
   what: string;
   url: string;
   contacts?: Contact[];
 }
+/** Online databases and software, which RRIDs file together as tools. */
+export type ToolKind = "database" | "software";
 export interface Tool extends Listed {
   type: "tool";
+  kind: ToolKind;
   what: string;
   url: string;
-  rclass?: "tool";
 }
 export interface Gap extends Entry {
   type: "gap";
@@ -139,11 +146,12 @@ export interface Gap extends Entry {
 }
 export interface DirectoryData {
   papers: Paper[];
-  models: Model[];
+  cellLines: CellLine[];
+  organisms: Organism[];
   datasets: Dataset[];
   antibodies: Antibody[];
   reagents: Reagent[];
-  references: (Reference | Service | Tool)[];
+  tools: Tool[];
   services: Service[];
   gaps: Gap[];
   citationStubs: Publication[];
@@ -203,11 +211,11 @@ export interface Content {
 }
 export type RawResource =
   | Paper
-  | Model
+  | CellLine
+  | Organism
   | Antibody
   | Reagent
   | Dataset
-  | Reference
   | Service
   | Tool
   | Gap;

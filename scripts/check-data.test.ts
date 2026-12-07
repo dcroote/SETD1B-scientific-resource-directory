@@ -7,20 +7,23 @@ import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
 import { USE_STATUS } from "../src/evidence.ts";
-import type { Publication } from "../src/types.ts";
+import { isExperimentalModel } from "../src/presentation.ts";
+import type { Publication, Resource } from "../src/types.ts";
 import { fixturePaper } from "./fixtures.ts";
 
-const TYPES = new Set([
-  "paper",
-  "model",
-  "dataset",
-  "antibody",
-  "reagent",
-  "reference",
-  "service",
-  "tool",
-  "gap",
-]);
+// Each type's id prefix, so an id says what kind of record it opens.
+const ID_PREFIX: Record<Resource["type"], string> = {
+  paper: "p",
+  "cell-line": "c-",
+  organism: "o-",
+  dataset: "d-",
+  antibody: "a-",
+  reagent: "rg-",
+  tool: "t-",
+  service: "s-",
+  gap: "g-",
+};
+const TYPES = new Set(Object.keys(ID_PREFIX));
 
 const problems = (label: string, list: string[]) =>
   assert.equal(list.length, 0, `${label}:\n  ${list.join("\n  ")}`);
@@ -36,6 +39,15 @@ test("every entry has a unique id", () => {
   problems(
     "duplicate ids",
     catalog.all.map((r) => r.id).filter((id) => seen.has(id) || !seen.add(id)),
+  );
+});
+
+test("every id starts with its type's prefix", () => {
+  problems(
+    "ids without their type's prefix",
+    catalog.all
+      .filter((r) => TYPES.has(r.type) && !r.id.startsWith(ID_PREFIX[r.type]))
+      .map((r) => `${r.id}: ${r.type}`),
   );
 });
 
@@ -173,7 +185,7 @@ test("supporting links have labels and HTTPS destinations", () => {
   }
 });
 
-// Only a model's `name` is HTML. The page escapes every other field, so a tag there would
+// Only the `name` of a cell line or organism is HTML. The page escapes every other field, so a tag there would
 // show as literal text.
 test("markup appears only in HTML fields", () => {
   const tag = /<\/?[a-z][^<>]*>/i;
@@ -185,7 +197,7 @@ test("markup appears only in HTML fields", () => {
       for (const [key, v] of Object.entries(value)) check(v, `${path}.${key}`);
   }
   for (const r of catalog.all)
-    check(r.type === "model" ? { ...r, name: "" } : r, r.id);
+    check(isExperimentalModel(r) ? { ...r, name: "" } : r, r.id);
   problems("markup in plain-text fields", found);
 });
 

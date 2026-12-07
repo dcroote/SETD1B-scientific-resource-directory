@@ -4,12 +4,15 @@
 import { content } from "#content/index.ts";
 import type {
   Antibody,
+  CellLine,
   Dataset,
-  Model,
+  Organism,
   Paper,
   PaperGroup,
   Reagent,
   ReagentClass,
+  Tool,
+  ToolKind,
 } from "../src/types.ts";
 
 const { areas, paperGroups, reagentClasses } = content.taxonomy;
@@ -66,21 +69,28 @@ export function fixtureAntibody(id: string, react = "Human, mouse"): Antibody {
   };
 }
 
-// `name` is HTML, as for curated models.
-export function fixtureModel(id: string, name: string): Model {
+// `name` is HTML, as for curated cell lines and organisms.
+function modelFields(id: string, name: string, species: string[]) {
   return {
-    type: "model",
     id,
     name,
     plain: name,
     what: "Model fixture",
-    organism: "Mouse",
-    access: "repository",
+    species,
+    access: "repository" as const,
     where: "Fixture repository",
     url: link(id),
     areas: [area],
   };
 }
+export const fixtureCellLine = (id: string, name: string): CellLine => ({
+  type: "cell-line",
+  ...modelFields(id, name, ["Human"]),
+});
+export const fixtureOrganism = (id: string, name: string): Organism => ({
+  type: "organism",
+  ...modelFields(id, name, ["Mouse"]),
+});
 
 export function fixtureReagent(id: string, species: string[]): Reagent {
   return {
@@ -106,6 +116,21 @@ export function fixtureDataset(id: string, species = ["Human"]): Dataset {
     species,
     access: "open",
     where: "Fixture repository",
+    url: link(id),
+    areas: [area],
+  };
+}
+
+export function fixtureTool(id: string, kind: ToolKind): Tool {
+  return {
+    type: "tool",
+    kind,
+    id,
+    name: `Fixture ${kind} ${id}`,
+    what: "Tool fixture",
+    species: ["Human"],
+    access: "open",
+    where: "Fixture host",
     url: link(id),
     areas: [area],
   };

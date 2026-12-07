@@ -4,9 +4,11 @@ import {
   accessFor,
   displayTitle,
   esc,
+  isExperimentalModel,
   shortCitation,
   strip,
   TYPE_LABEL,
+  typeLabel,
   type DirectoryRow,
 } from "./presentation.ts";
 import type { Antibody, Paper } from "./types.ts";
@@ -51,12 +53,7 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
       ),
     );
   }
-  field(
-    "Type",
-    (r) =>
-      TYPE_LABEL[r.type] +
-      (r.type === "paper" && r.kind ? " · " + esc(r.kind) : ""),
-  );
+  field("Type", typeLabel);
   field("How to get it", (r) => accessFor(r)?.name);
   field(
     "Research area",
@@ -81,9 +78,10 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
         : undefined,
     );
   }
-  if (items.some((r) => r.type === "model")) {
-    field("Organism", (r) => (r.type === "model" ? r.organism : undefined));
-    field("What it is", (r) => (r.type === "model" ? esc(r.what) : undefined));
+  if (items.some(isExperimentalModel)) {
+    field("What it is", (r) =>
+      isExperimentalModel(r) ? esc(r.what) : undefined,
+    );
     field(
       "Described in",
       (r) =>
@@ -131,7 +129,7 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
     }
   }
   field("Details", (r) =>
-    r.type !== "paper" && r.type !== "model" && r.type !== "antibody"
+    r.type !== "paper" && r.type !== "antibody" && !isExperimentalModel(r)
       ? esc(r.what)
       : undefined,
   );

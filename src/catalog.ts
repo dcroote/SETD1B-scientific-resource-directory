@@ -58,10 +58,6 @@ export function createCatalog({ site, taxonomy, data }: Content) {
       taxonomy.paperGroups[resource.group].clinical
     )
       return ["Human"];
-    if (resource.type === "model") {
-      const firstWord = resource.organism.split(" ", 1)[0]?.toLowerCase() ?? "";
-      return [speciesByName.get(firstWord) ?? resource.organism];
-    }
     if (resource.type === "antibody") {
       const names = resource.react
         .toLowerCase()
@@ -96,20 +92,22 @@ export function createCatalog({ site, taxonomy, data }: Content) {
   }
 
   const papers = data.papers.map(normalize);
-  const models = data.models.map(normalize);
+  const cellLines = data.cellLines.map(normalize);
+  const organisms = data.organisms.map(normalize);
   const datasets = data.datasets.map(normalize);
   const antibodies = data.antibodies.map(normalize);
   const reagents = data.reagents.map(normalize);
-  const references = data.references.map(normalize);
+  const tools = data.tools.map(normalize);
   const services = data.services.map(normalize);
   const gaps = data.gaps.map(normalize);
   const all: Resource[] = [
     ...papers,
-    ...models,
+    ...cellLines,
+    ...organisms,
     ...datasets,
     ...antibodies,
     ...reagents,
-    ...references,
+    ...tools,
     ...services,
     ...gaps,
   ];
@@ -151,11 +149,12 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     fullTextPapers: papers.filter((paper) => paper.fulltext === true).length,
     all,
     papers,
-    models,
+    cellLines,
+    organisms,
     datasets,
     antibodies,
     reagents,
-    references,
+    tools,
     services,
     gaps,
     citation,

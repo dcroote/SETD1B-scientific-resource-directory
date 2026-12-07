@@ -9,7 +9,7 @@ import { DATA_FILE, LLMS_FILE, agentFiles, dataJson } from "./agent-files.ts";
 import { SITE_FILES, buildSite } from "./build.ts";
 import {
   fixtureAntibody,
-  fixtureModel,
+  fixtureOrganism,
   fixturePaper,
   fixtureReagent,
 } from "./fixtures.ts";
@@ -85,14 +85,14 @@ test("plain-text fields are published exactly as curated", () => {
   assert.equal(published(fileSet, paper.id).notes, notes);
 });
 
-test("a model's HTML name is published as plain text", () => {
-  const model = fixtureModel(
-    "m-fixture-html",
+test("an organism's HTML name is published as plain text", () => {
+  const organism = fixtureOrganism(
+    "o-fixture-html",
     "<i>Gene</i><sup>tm1</sup> mice",
   );
   const record = published(
-    filesWith((data) => data.models.push(model)),
-    model.id,
+    filesWith((data) => data.organisms.push(organism)),
+    organism.id,
   );
   assert.equal(record.name, "Gene tm1 mice");
   assert.equal(record.title, "Gene tm1 mice");

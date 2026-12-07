@@ -12,9 +12,12 @@ import type { DirectoryData } from "../src/types.ts";
 import {
   area,
   fixtureAntibody,
+  fixtureCellLine,
   fixtureDataset,
+  fixtureOrganism,
   fixturePaper,
   fixtureReagent,
+  fixtureTool,
   reagentClass,
 } from "./fixtures.ts";
 
@@ -206,28 +209,19 @@ test("the directory restores a valid saved sort and falls back for an unknown so
   assert.deepEqual(rowIds(invalid), rowIds(defaults));
 });
 
-test("an uncited model renders in the table and opens its detail drawer", (t) => {
+test("an uncited organism renders in the table and opens its detail drawer", (t) => {
   const { document, catalog } = openWithEntry(t, (data) =>
-    data.models.push({
-      plain: "Uncited model fixture",
-      where: "Fixture repository",
-      id: "m-test-uncited",
-      type: "model",
-      name: "Uncited model fixture",
-      what: "Model without a linked publication",
-      organism: "Mouse",
-      areas: [area],
-      access: "open",
-      url: "https://directory.test/model",
-    }),
+    data.organisms.push(
+      fixtureOrganism("o-test-uncited", "Uncited organism fixture"),
+    ),
   );
-  const model = catalog.models.find((r) => r.id === "m-test-uncited");
-  assert.ok(model);
-  assert.ok(Array.isArray(model.refs), "the catalog supplies a refs array");
-  assert.equal(model.refs.length, 0);
+  const organism = catalog.organisms.find((r) => r.id === "o-test-uncited");
+  assert.ok(organism);
+  assert.ok(Array.isArray(organism.refs), "the catalog supplies a refs array");
+  assert.equal(organism.refs.length, 0);
   const button = element(
     document,
-    '#rows [data-open="m-test-uncited"]',
+    '#rows [data-open="o-test-uncited"]',
     "button",
   );
   button.click();
@@ -237,7 +231,7 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
     document.querySelectorAll("#drawer dt"),
     (dt) => dt.textContent,
   );
-  assert.ok(fields.includes("Organism"));
+  assert.ok(fields.includes("What it is"));
   assert.ok(!fields.includes("Senior authors"));
 });
 
@@ -295,34 +289,28 @@ test("a newly curated dataset participates in the All and Datasets species filte
 });
 
 test("each resource appears on the tab for its catalog type", (t) => {
-  // A curator can reclassify a tool while its earlier subclass is still present.
-  const { document, catalog } = openWithEntry(t, (data) =>
-    data.references.push({
-      what: "Reference fixture",
-      where: "Fixture registry",
-      url: "https://directory.test/reference",
-      id: "r-test-reclassified",
-      type: "reference",
-      rclass: "tool",
-      name: "Reclassified tool fixture",
-      areas: [area],
-      species: ["Human"],
-      access: "open",
-    }),
-  );
+  // A cell line, an organism and each kind of tool, so every tab has a row to check.
+  const { document, catalog } = openWithEntry(t, (data) => {
+    data.cellLines.push(fixtureCellLine("c-test-cells", "Fixture cells"));
+    data.organisms.push(fixtureOrganism("o-test-mice", "Fixture mice"));
+    data.tools.push(
+      fixtureTool("t-test-database", "database"),
+      fixtureTool("t-test-software", "software"),
+    );
+  });
   const typesByTab = {
     paper: ["paper"],
-    model: ["model"],
+    "cell-line": ["cell-line"],
+    organism: ["organism"],
     dataset: ["dataset"],
     reagents: ["reagent", "antibody"],
-    refs: ["reference"],
     tool: ["tool"],
     service: ["service"],
     gap: ["gap"],
   };
   for (const [tab, types] of Object.entries(typesByTab)) {
     element(document, "#tab-" + tab).click();
-    const expected = Array.from(catalog.all)
+    const expected = catalog.all
       .filter((r) => types.includes(r.type))
       .map((r) => r.id);
     assert.deepEqual(rowIds(document).sort(), expected.sort(), tab);
