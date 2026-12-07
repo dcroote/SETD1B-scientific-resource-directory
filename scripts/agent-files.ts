@@ -111,7 +111,6 @@ function llmsLine(r: ExportedRecord) {
       ? `${r.au} ${r.year}, ${r.jr}; ${r.kind || r.paperGroup}`
       : r.year,
     r.species.join(", "),
-    r.type === "antibody" && r.rrid && `RRID:${r.rrid}`,
     r.evidence && `Evidence: ${r.evidence.label}`,
     r.type !== "paper" &&
       r.howToGet &&
@@ -119,6 +118,8 @@ function llmsLine(r: ExportedRecord) {
   ]
     .filter(Boolean)
     .map((fact) => md(String(fact)));
+  // A code span, so the identifier reads verbatim, with no Markdown escapes.
+  if (r.type === "antibody" && r.rrid) facts.push(`\`RRID:${r.rrid}\``);
   const title = md(r.title);
   const name = r.url ? `[${title}](${mdUrl(r.url)})` : title;
   return `- ${name} \`${r.id}\`${facts.length ? ": " + facts.join(" · ") : ""}`;

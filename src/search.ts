@@ -35,7 +35,14 @@ export function searchText(r: Resource, catalog: Catalog) {
       fields.push(r.plain, r.holder);
       break;
     case "antibody":
-      fields.push(r.target, r.usedIn, r.brand, r.apps, r.react);
+      fields.push(
+        r.target,
+        r.usedIn,
+        r.brand,
+        r.apps,
+        r.react,
+        r.rrid && `RRID:${r.rrid}`,
+      );
       break;
     case "service":
       fields.push(...(r.contacts ?? []).flat());

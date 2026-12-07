@@ -98,6 +98,15 @@ test("a model's HTML name is published as plain text", () => {
   assert.equal(record.title, "Gene tm1 mice");
 });
 
+test("an antibody's RRID reads verbatim in llms.txt", () => {
+  const antibody = { ...fixtureAntibody("a-fixture-rrid"), rrid: "AB_0000000" };
+  const fileSet = filesWith((data) => data.antibodies.push(antibody));
+  const line = fileSet[LLMS_FILE].split("\n").find((l) =>
+    l.includes("`" + antibody.id + "`"),
+  );
+  assert.ok(line?.includes("`RRID:AB_0000000`"), line);
+});
+
 test("a cited publication carries its authors, also when it is not a listed paper", () => {
   const stub = {
     pmid: null,

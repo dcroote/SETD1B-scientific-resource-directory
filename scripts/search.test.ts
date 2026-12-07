@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createQuery } from "../src/search.ts";
+import { content } from "#content/index.ts";
+import { createCatalog } from "../src/catalog.ts";
+import { createQuery, searchText } from "../src/search.ts";
+import { fixtureAntibody } from "./fixtures.ts";
 
 test("highlighting matches the visible text of names containing punctuation", () => {
   const query = createQuery("r&d (v2)");
@@ -19,4 +22,18 @@ test("one-letter search terms filter results and keep their original display", (
   assert.equal(query.matches("lab y"), false);
   assert.equal(query.matchesName("X"), false);
   assert.equal(query.highlight("Lab X"), "<mark>Lab</mark> X");
+});
+
+test("an antibody is found by its RRID, with or without the prefix", () => {
+  const data = structuredClone(content.data);
+  data.antibodies.push({
+    ...fixtureAntibody("a-fixture-rrid"),
+    rrid: "AB_0000000",
+  });
+  const catalog = createCatalog({ ...content, data });
+  const antibody = catalog.antibodies.find((a) => a.id === "a-fixture-rrid");
+  assert.ok(antibody);
+  const indexed = searchText(antibody, catalog);
+  for (const input of ["AB_0000000", "RRID:AB_0000000", "rrid:ab_0000000"])
+    assert.ok(createQuery(input).matches(indexed), input);
 });
