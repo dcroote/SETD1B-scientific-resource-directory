@@ -6,7 +6,7 @@ import {
 import { readFile } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildPage } from "./build.ts";
+import { buildAgentFiles, buildPage } from "./build.ts";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const base = resolve(root, process.argv[2] ?? ".");
@@ -16,6 +16,8 @@ const types: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
 };
 async function serve(req: IncomingMessage, res: ServerResponse) {
   let path: string;
@@ -36,10 +38,13 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(403).end();
     return;
   }
+  // From the repository root, build the published files from current source.
+  const agentFiles: Record<string, string> =
+    base === root ? buildAgentFiles() : {};
   const body =
     base === root && rel === "index.html"
       ? await buildPage()
-      : await readFile(file);
+      : (agentFiles[rel] ?? (await readFile(file)));
   res
     .writeHead(200, {
       "content-type": types[extname(file)] ?? "application/octet-stream",

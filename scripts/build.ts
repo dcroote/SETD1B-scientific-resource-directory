@@ -3,6 +3,8 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { content } from "#content/index.ts";
+import { createCatalog } from "../src/catalog.ts";
+import { agentFiles } from "./agent-files.ts";
 import { fill, paletteCss, placeholders } from "./page.ts";
 
 const root = new URL("../", import.meta.url);
@@ -80,13 +82,21 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
+// The files for AI agents and scripts, keyed by their name beside index.html.
+export const buildAgentFiles = () => agentFiles(createCatalog(content));
+
 // Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
   const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
-  const html = await buildPage();
+  const files = {
+    "index.html": await buildPage(),
+    ...buildAgentFiles(),
+  };
   await mkdir(new URL(out, root), { recursive: true });
-  await writeFile(new URL(out + "index.html", root), html);
-  console.log(
-    `${out}index.html written (${(Buffer.byteLength(html) / 1024).toFixed(1)} kB)`,
-  );
+  for (const [name, text] of Object.entries(files)) {
+    await writeFile(new URL(out + name, root), text);
+    console.log(
+      `${out}${name} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
+    );
+  }
 }

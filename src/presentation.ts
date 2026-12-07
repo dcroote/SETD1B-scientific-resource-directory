@@ -27,6 +27,17 @@ export const TYPE_LABEL = {
   service: "Service",
   gap: "Open need",
 };
+export const TYPE_PLURAL = {
+  paper: "Papers",
+  model: "Models",
+  dataset: "Datasets",
+  antibody: "Antibodies",
+  reagent: "Reagents",
+  reference: "References",
+  tool: "Tools",
+  service: "Services",
+  gap: "Open needs",
+} satisfies Record<keyof typeof TYPE_LABEL, string>;
 export const ACCESS = [
   {
     id: "repository",

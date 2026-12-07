@@ -30,6 +30,8 @@
     <meta name="twitter:title" content="{{title}}" />
     <meta name="twitter:description" content="{{description}}" />
     <link rel="icon" href="{{favicon}}" />
+    <link rel="alternate" type="application/json" href="{{dataFile}}" />
+    <link rel="alternate" type="text/markdown" href="{{llmsFile}}" />
     <!-- Structured data, filled from content/config.ts and asOf in content/data/index.ts. -->
     <script type="application/ld+json">
       {{jsonLd}}
@@ -48,7 +50,9 @@
       ><p>
         This directory needs JavaScript to search and filter its records. The
         same papers can be found by searching
-        <a href="{{pubmedUrl}}">{{gene}} on PubMed</a>.
+        <a href="{{pubmedUrl}}">{{gene}} on PubMed</a>. Every record is also in
+        <a href="{{dataFile}}">{{dataFile}}</a> and summarized in
+        <a href="{{llmsFile}}">{{llmsFile}}</a>.
       </p></noscript
     >
     <a class="skip" href="#dir">Skip to the resource table</a>
@@ -272,6 +276,11 @@
         <p>
           This content is not intended as a substitute for professional medical
           advice, diagnosis, or treatment.
+        </p>
+        <p>
+          For AI tools and scripts: every record with its evidence is in
+          <a href="{{dataFile}}">{{dataFile}}</a>, and a plain-text summary is
+          in <a href="{{llmsFile}}">{{llmsFile}}</a>.
         </p>
       </div>
     </footer>

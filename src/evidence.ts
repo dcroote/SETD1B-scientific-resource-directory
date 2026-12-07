@@ -27,6 +27,14 @@ export const USE_STATUS = {
   excluded: { rank: 4, label: "Excluded from evidence", cls: "st-no" },
 } satisfies Record<UseStatus, { rank: number; label: string; cls: string }>;
 
+// The evidence levels `evaluateEvidence` scores, strongest first, as the filter names them.
+export const EVIDENCE_LEVELS = [
+  { score: 3, name: "Strong: verified knockout/knockdown or 2+ labs" },
+  { score: 2, name: "Verified use in a paper" },
+  { score: 1, name: "Reported or cited, not verified" },
+  { score: 0, name: "No published use found" },
+] as const;
+
 function includesApp(text: string | undefined, app: Application) {
   return (text ?? "")
     .replace(/-seq/g, "")
