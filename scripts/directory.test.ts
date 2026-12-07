@@ -13,6 +13,7 @@ import {
   area,
   fixtureAntibody,
   fixtureDataset,
+  fixtureModel,
   fixturePaper,
   fixtureReagent,
   reagentClass,
@@ -212,7 +213,7 @@ test("an uncited model renders in the table and opens its detail drawer", (t) =>
       plain: "Uncited model fixture",
       where: "Fixture repository",
       id: "m-test-uncited",
-      type: "model",
+      type: "organism",
       name: "Uncited model fixture",
       what: "Model without a linked publication",
       organism: "Mouse",
@@ -295,27 +296,32 @@ test("a newly curated dataset participates in the All and Datasets species filte
 });
 
 test("each resource appears on the tab for its catalog type", (t) => {
-  // A curator can reclassify a tool while its earlier subclass is still present.
-  const { document, catalog } = openWithEntry(t, (data) =>
-    data.references.push({
-      what: "Reference fixture",
-      where: "Fixture registry",
-      url: "https://directory.test/reference",
-      id: "r-test-reclassified",
-      type: "reference",
-      rclass: "tool",
-      name: "Reclassified tool fixture",
-      areas: [area],
-      species: ["Human"],
-      access: "open",
-    }),
-  );
+  // Each kind of model and tool, so every tab has a row to check.
+  const { document, catalog } = openWithEntry(t, (data) => {
+    data.models.push(
+      fixtureModel("m-test-cells", "Fixture cells", "cell-line"),
+      fixtureModel("m-test-mice", "Fixture mice", "organism"),
+    );
+    for (const kind of ["database", "software"] as const)
+      data.tools.push({
+        what: "Tool fixture",
+        where: "Fixture host",
+        url: "https://directory.test/" + kind,
+        id: "r-test-" + kind,
+        type: "tool",
+        kind,
+        name: `Fixture ${kind}`,
+        areas: [area],
+        species: ["Human"],
+        access: "open",
+      });
+  });
   const typesByTab = {
     paper: ["paper"],
-    model: ["model"],
+    "cell-line": ["cell-line"],
+    organism: ["organism"],
     dataset: ["dataset"],
     reagents: ["reagent", "antibody"],
-    refs: ["reference"],
     tool: ["tool"],
     service: ["service"],
     gap: ["gap"],

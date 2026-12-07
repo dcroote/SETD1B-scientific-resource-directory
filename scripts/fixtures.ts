@@ -67,9 +67,13 @@ export function fixtureAntibody(id: string, react = "Human, mouse"): Antibody {
 }
 
 // `name` is HTML, as for curated models.
-export function fixtureModel(id: string, name: string): Model {
+export function fixtureModel(
+  id: string,
+  name: string,
+  type: Model["type"] = "organism",
+): Model {
   return {
-    type: "model",
+    type,
     id,
     name,
     plain: name,

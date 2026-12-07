@@ -12,7 +12,7 @@ const pubmed = { total: 127, cancer: 32, passing: 50 };
 export const site = {
   gene,
   title: `${gene} Scientific Resource Directory`,
-  description: `A curated directory of ${gene} research: published papers, mouse and human cell models, antibodies and other reagents, datasets and clinical references, with the published evidence behind each tool and where to get it.`,
+  description: `A curated directory of ${gene} research: published papers, human and mouse cell lines, animal models, antibodies and other reagents, datasets, databases and software, with the published evidence behind each tool and where to get it.`,
   organization: {
     name: "SETD1B Research Foundation",
     url: "https://setd1bresearch.org",

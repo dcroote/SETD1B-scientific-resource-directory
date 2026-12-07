@@ -6,11 +6,12 @@ import {
   applicationBadges,
   evidenceChip,
   ACCESS,
-  TYPE_LABEL,
   TYPE_PLURAL,
   accessFor,
   esc,
   titleOf,
+  typeLabel,
+  isModel,
   isReagent,
   isReview,
   shortCitation,
@@ -80,7 +81,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     fit();
   }
   const htmlTitle = (r: Resource) =>
-    r.type === "model"
+    isModel(r)
       ? r.name
       : r.type === "antibody"
         ? `${esc(r.brand)} anti-${esc(r.antigen)} <span class="mono">${esc(r.name)}</span>`
@@ -164,14 +165,10 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }[] = [
     { id: "all", name: "All", matches: () => true },
     { id: "paper", name: TYPE_PLURAL.paper },
-    { id: "model", name: TYPE_PLURAL.model },
+    { id: "cell-line", name: TYPE_PLURAL["cell-line"] },
+    { id: "organism", name: TYPE_PLURAL.organism },
     { id: "dataset", name: TYPE_PLURAL.dataset },
     { id: "reagents", name: "Reagents", matches: isReagent },
-    {
-      id: "refs",
-      name: TYPE_PLURAL.reference,
-      matches: (r) => r.type === "reference",
-    },
     { id: "tool", name: TYPE_PLURAL.tool },
     { id: "service", name: TYPE_PLURAL.service },
     { id: "gap", name: TYPE_PLURAL.gap },
@@ -290,7 +287,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function metaOf(r: DirectoryRow) {
     if (r.type === "paper")
       return `${authorLine(r)} · <i>${esc(r.jr)}</i> · <span class="mono">${r.pmid === null ? "DOI " + esc(r.doi) : "PMID " + r.pmid}</span>${r.lang ? " · in " + r.lang : ""}${r.nrep ? " · " + state.query.highlight(r.nrep) : ""}`;
-    if (r.type === "model")
+    if (isModel(r))
       return `${esc(r.what)}${r.refs.length ? " · described in " + r.refs.map(citation).map(shortCitation).join(", ") : ""}${refAuthorHit(r)}`;
     if (r.type === "antibody")
       return [
@@ -313,7 +310,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function accessCell(r: Resource) {
     const A = accessFor(r);
     let out = A ? `<span class="pill ${A.pill}">${A.short}</span>` : "";
-    if (r.type === "model" && r.confirm)
+    if (isModel(r) && r.confirm)
       out += '<span class="pill confirm">Confirm</span>';
     if (r.type === "paper" && r.alias)
       out += `<span class="pill confirm mono" title="Indexed under the older gene name">${r.alias}</span>`;
@@ -358,7 +355,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
               full = picked.size >= 4 && !selected;
             return `<tr class="${selected ? "picked" : ""}">
       <td class="ck"><input type="checkbox" id="ck-${r.id}" data-pick="${r.id}" ${selected ? "checked" : ""} ${full ? "disabled" : ""} aria-label="Add to comparison: ${esc(titleOf(r).slice(0, 80))}"></td>
-      <td><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}${r.type === "paper" && r.kind ? " · " + esc(r.kind) : ""}</span><br><button type="button" class="ttl" data-open="${r.id}" aria-haspopup="dialog">${htmlTitle(r)}</button><span class="meta">${metaOf(r)}</span></td>
+      <td><span class="typelabel t-${r.type}">${typeLabel(r)}</span><br><button type="button" class="ttl" data-open="${r.id}" aria-haspopup="dialog">${htmlTitle(r)}</button><span class="meta">${metaOf(r)}</span></td>
       <td class="spc">${speciesCell(r)}</td>
       <td><span class="areas">${r.areas.map((a) => `<span class="chip">${catalog.area(a).short}</span>`).join("")}</span></td>
       <td class="yr">${r.year || ""}</td>
@@ -440,7 +437,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     if (!r) return;
     openId = id;
     $("#d-type").innerHTML =
-      `<span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span>`;
+      `<span class="typelabel t-${r.type}">${typeLabel(r)}</span>`;
     $("#d-body").innerHTML = detailHtml(
       r,
       catalog,
@@ -508,7 +505,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       for (const key of facetKeys) {
         if (!tab.facets.includes(key)) state.filters[key].clear();
       }
-      if (tab.id === "reagents" || tab.id === "model")
+      if (["reagents", "cell-line", "organism"].includes(tab.id))
         state.sort = { key: "evidence", dir: "desc" };
       else if (state.sort.key === "evidence")
         state.sort = { key: "year", dir: "desc" };

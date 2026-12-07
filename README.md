@@ -7,8 +7,8 @@
 ## About
 
 A curated directory of SETD1B research from the
-[SETD1B Research Foundation](https://setd1bresearch.org): papers, models,
-datasets, reagents, references, tools, services and open needs, with where to
+[SETD1B Research Foundation](https://setd1bresearch.org): papers, cell lines,
+organisms, datasets, reagents, tools, services and open needs, with where to
 get each resource and the published evidence behind it.
 
 The site is a single static page with no framework and no runtime
@@ -116,7 +116,14 @@ antibodies under it. Each reagent declares
 its filter class in `rclass`. An entry with no cited papers
 can omit `refs`. Put curated species on the entry
 itself. The catalog derives species for clinical papers, models with an organism,
-and antibodies with listed reactivity. Each evidence-of-use record requires an
+and antibodies with listed reactivity.
+
+Models and tools follow the categories journals' key resources tables and RRIDs
+use. A model's type is `cell-line` for cells and the cultures grown from them,
+including organoids, or `organism` for animals; its `organism` names the species.
+A tool's `kind` is `database` or `software`. Anything people sign up for, submit
+to or order, such as a registry, a matchmaking site or a clinical test, is a
+`service`. Each evidence-of-use record requires an
 explicit status of `verified`, `listed`, `partial`, `unchecked`, `abstract` or
 `excluded`. Excluded citations remain visible with the reason in `note`, but
 do not count as evidence of use.

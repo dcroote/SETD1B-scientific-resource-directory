@@ -8,6 +8,7 @@ import type {
   RawResource,
   Resource,
 } from "./types.ts";
+import { isModel } from "./presentation.ts";
 
 export const SPECIES_ORDER = [
   "Human",
@@ -58,7 +59,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
       taxonomy.paperGroups[resource.group].clinical
     )
       return ["Human"];
-    if (resource.type === "model") {
+    if (isModel(resource)) {
       const firstWord = resource.organism.split(" ", 1)[0]?.toLowerCase() ?? "";
       return [speciesByName.get(firstWord) ?? resource.organism];
     }
@@ -100,7 +101,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
   const datasets = data.datasets.map(normalize);
   const antibodies = data.antibodies.map(normalize);
   const reagents = data.reagents.map(normalize);
-  const references = data.references.map(normalize);
+  const tools = data.tools.map(normalize);
   const services = data.services.map(normalize);
   const gaps = data.gaps.map(normalize);
   const all: Resource[] = [
@@ -109,7 +110,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     ...datasets,
     ...antibodies,
     ...reagents,
-    ...references,
+    ...tools,
     ...services,
     ...gaps,
   ];
@@ -155,7 +156,7 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     datasets,
     antibodies,
     reagents,
-    references,
+    tools,
     services,
     gaps,
     citation,

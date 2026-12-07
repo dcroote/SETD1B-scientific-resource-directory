@@ -13,7 +13,7 @@
   --t-paper: light-dark(#3d5a78, #9dbbdc);
   --t-model: light-dark(#2f6b62, #7cc4b6);
   --t-antibody: light-dark(#6c4a7c, #c9a7da);
-  --t-reference: light-dark(#5d6a24, #bccb78);
+  --t-tool: light-dark(#5d6a24, #bccb78);
   --t-org: light-dark(#6b5c4b, #cdb99f);
   --t-gap: var(--gap);
   --scrim: light-dark(rgb(26 23 20 / 40%), rgb(0 0 0 / 55%));
@@ -668,12 +668,20 @@ table.res {
   color: var(--t-paper);
 }
 
-.t-model {
+.t-cell-line,
+.t-organism {
   color: var(--t-model);
 }
 
-.t-model::before {
+.t-organism::before {
   border-radius: 50%;
+}
+
+/* A cell with its nucleus. */
+.t-cell-line::before {
+  border-radius: 50%;
+  background: radial-gradient(currentcolor 1.5px, transparent 2px);
+  box-shadow: inset 0 0 0 1.5px currentcolor;
 }
 
 .t-antibody {
@@ -684,14 +692,6 @@ table.res {
   transform: rotate(45deg);
   width: 7px;
   height: 7px;
-}
-
-.t-reference {
-  color: var(--t-reference);
-}
-
-.t-reference::before {
-  height: 3px;
 }
 
 .t-org {
@@ -722,7 +722,7 @@ table.res {
 }
 
 .t-tool {
-  color: var(--t-reference);
+  color: var(--t-tool);
 }
 
 .t-tool::before {

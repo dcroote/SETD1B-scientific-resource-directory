@@ -1,4 +1,5 @@
 import type { Antibody, Resource, Use, UseStatus } from "./types.ts";
+import { isModel } from "./presentation.ts";
 
 export const APPLICATIONS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"] as const;
 type Application = (typeof APPLICATIONS)[number];
@@ -117,8 +118,7 @@ function strength(
 }
 
 export function evaluateEvidence(r: Resource, context: EvidenceContext) {
-  if (r.type !== "antibody" && r.type !== "model" && r.type !== "reagent")
-    return null;
+  if (r.type !== "antibody" && r.type !== "reagent" && !isModel(r)) return null;
   const uses = [...(r.uses ?? [])].sort(
     (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,
   );

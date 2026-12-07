@@ -72,14 +72,18 @@ interface Listed extends Entry {
   /** Supporting files or alternate access points for this resource. */
   links?: { label: string; url: string }[];
 }
+/** The two kinds of experimental model, as journals' key resources tables list them. */
+export type ModelType = "cell-line" | "organism";
 // Text fields are plain text, which the page escapes. The only HTML fields are a model's
 // `name` and the site's `scopeNote`.
 export interface Model extends Listed {
-  type: "model";
+  /** `cell-line` for cells and the cultures grown from them, `organism` for animals. */
+  type: ModelType;
   /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
   name: string;
   what: string;
   plain: string;
+  /** The species: for a cell line, the species it comes from. */
   organism: string;
   holder?: string;
   confirm?: true | string;
@@ -113,23 +117,19 @@ export interface Dataset extends Listed {
   what: string;
   url: string;
 }
-export interface Reference extends Listed {
-  type: "reference";
-  what: string;
-  url: string;
-  rclass?: "tool";
-}
 export interface Service extends Listed {
   type: "service";
   what: string;
   url: string;
   contacts?: Contact[];
 }
+/** Online databases and software, which RRIDs file together as tools. */
+export type ToolKind = "database" | "software";
 export interface Tool extends Listed {
   type: "tool";
+  kind: ToolKind;
   what: string;
   url: string;
-  rclass?: "tool";
 }
 export interface Gap extends Entry {
   type: "gap";
@@ -143,7 +143,7 @@ export interface DirectoryData {
   datasets: Dataset[];
   antibodies: Antibody[];
   reagents: Reagent[];
-  references: (Reference | Service | Tool)[];
+  tools: Tool[];
   services: Service[];
   gaps: Gap[];
   citationStubs: Publication[];
@@ -202,15 +202,7 @@ export interface Content {
   data: DirectoryData;
 }
 export type RawResource =
-  | Paper
-  | Model
-  | Antibody
-  | Reagent
-  | Dataset
-  | Reference
-  | Service
-  | Tool
-  | Gap;
+  Paper | Model | Antibody | Reagent | Dataset | Service | Tool | Gap;
 interface CatalogFields {
   areas: Area[];
   refs: CitationId[];

@@ -9,7 +9,7 @@ const catalog = createCatalog(content);
 
 test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
   const typeOf = (id: string) => catalog.all.find((r) => r.id === id)?.type;
-  assert.equal(typeOf("r-registry"), "reference");
+  assert.equal(typeOf("r-registry"), "service");
   assert.equal(typeOf("d-episig"), "dataset");
   assert.equal(typeOf("r-episig"), undefined);
 });
