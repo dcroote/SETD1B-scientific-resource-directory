@@ -100,12 +100,8 @@ export function shortCitation({ au, year }: Publication) {
   return esc(au.split(" ", 1)[0] ?? au) + " " + year;
 }
 
-export function evidenceChip(e: Evidence, withCites = true) {
-  const extra =
-    withCites && e.cites
-      ? `<span class="evn">${e.verifiedCount ? e.verifiedCount + "/" + e.cites + " verified" : e.cites + " citations"}</span>`
-      : "";
-  return `<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(e.label)}</span>${extra}</span>`;
+export function evidenceChip(e: Evidence) {
+  return `<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(e.label)}</span></span>`;
 }
 export function applicationBadges(e: Evidence) {
   const published = e.applications.filter((a) => a.level === "published");

@@ -29,9 +29,7 @@ const sortValues = {
   year: (r: DirectoryRow) => r.year ?? 0,
   access: (r: DirectoryRow) => accessFor(r)?.rank ?? 9,
   evidence: ({ evidence }: DirectoryRow) =>
-    evidence
-      ? evidence.score * 1000 + evidence.cites + evidence.eligibleCount * 5
-      : -1,
+    evidence ? evidence.score * 1000 + evidence.eligibleCount : -1,
 };
 type SortKey = keyof typeof sortValues;
 interface Sort {

@@ -468,7 +468,6 @@ test("application evidence agrees across the table, details and a mixed comparis
     data.antibodies.push({
       ...fixtureAntibody(id),
       apps: "IHC IP IF ELISA",
-      citedApps: "IHC IP",
       uses: [
         { ...use, status: "verified", app: "WB ChIP-seq" },
         { ...use, status: "verified", app: "WB" },
@@ -502,8 +501,8 @@ test("application evidence agrees across the table, details and a mixed comparis
     ["WB", "✓ Published (2)", "yes"],
     ["ChIP", "✓ Published (1)", "yes"],
     ["IF", "Reported", "mid"],
-    ["IHC", "Cited", "mid"],
-    ["IP", "Cited", "mid"],
+    ["IHC", "Vendor-listed", "no"],
+    ["IP", "Vendor-listed", "no"],
     ["ELISA", "Vendor-listed", "no"],
   ]) {
     const row = rows.find((r) => r.querySelector("th")?.textContent === app);
@@ -526,7 +525,6 @@ test("each gene-specific field on the page names the configured gene", (t) => {
   const gene = site.gene;
   const { document } = openWithEntry(t, (data) =>
     data.antibodies.push(
-      { ...fixtureAntibody("a-fixture-cited"), citeab: 2 },
       fixtureAntibody("a-fixture-unused"),
       {
         ...fixtureAntibody("a-fixture-ko"),
@@ -558,7 +556,9 @@ test("each gene-specific field on the page names the configured gene", (t) => {
     assert.ok(tr);
     return { button, text: tr.textContent };
   };
-  assert.ok(row("a-fixture-cited").button.textContent.includes(`anti-${gene}`));
+  assert.ok(
+    row("a-fixture-unused").button.textContent.includes(`anti-${gene}`),
+  );
   assert.ok(row("a-fixture-target").text.includes(site.targetAntibodyLabel));
   assert.ok(
     row("a-fixture-target").button.textContent.includes("anti-Fixture mark"),
@@ -571,11 +571,17 @@ test("each gene-specific field on the page names the configured gene", (t) => {
     element(document, "#d-close").click();
     return html;
   };
-  assert.ok(
-    drawer("a-fixture-cited").includes(
-      `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`,
-    ),
-  );
   assert.ok(drawer("a-fixture-unused").includes(`full-text ${gene} papers`));
   assert.ok(drawer("a-fixture-ko").includes(`loss of ${gene}`));
+});
+
+test("an antibody's RRID links to its Antibody Registry record", (t) => {
+  const id = "a-fixture-rrid";
+  const { document } = openWithEntry(t, (data) =>
+    data.antibodies.push({ ...fixtureAntibody(id), rrid: "AB_0000000" }),
+  );
+  element(document, `#rows [data-open="${id}"]`, "button").click();
+  const link = element(document, '#drawer a[href*="antibodyregistry"]', "a");
+  assert.equal(link.href, "https://www.antibodyregistry.org/AB_0000000");
+  assert.equal(link.textContent, "RRID:AB_0000000");
 });

@@ -135,6 +135,34 @@ test("entry links use https", () => {
   );
 });
 
+// Two vendors can sell one antibody under one RRID, so an RRID may repeat; a vendor's catalog
+// number may not, since each row is one orderable product.
+test("antibody RRIDs are Antibody Registry IDs, and each product is listed once", () => {
+  const products = catalog.antibodies.map((a) => `${a.brand} ${a.name}`);
+  problems("antibody listings", [
+    ...catalog.antibodies
+      .filter((a) => a.rrid && !/^AB_\d+$/.test(a.rrid))
+      .map((a) => `${a.id}: RRID ${a.rrid} is not like AB_1850180`),
+    ...products
+      .filter((product, i) => products.indexOf(product) !== i)
+      .map((product) => `${product} is listed twice`),
+  ]);
+});
+
+// Each antibody is a separate product, so a link shared by two of them is a vendor's overview
+// page rather than either product's own page.
+test("antibodies link to their own pages", () => {
+  const idsByUrl = new Map<string, string[]>();
+  for (const { url, id } of catalog.antibodies)
+    idsByUrl.set(url, [...(idsByUrl.get(url) ?? []), id]);
+  problems(
+    "antibodies sharing a link",
+    [...idsByUrl]
+      .filter(([, ids]) => ids.length > 1)
+      .map(([url, ids]) => `${url}: ${ids.join(", ")}`),
+  );
+});
+
 test("supporting links have labels and HTTPS destinations", () => {
   for (const entry of catalog.all) {
     if (!("links" in entry)) continue;

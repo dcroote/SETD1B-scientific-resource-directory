@@ -94,12 +94,10 @@ export interface Antibody extends Listed {
   react: string;
   url: string;
   target?: string;
-  citeab?: number;
-  /** CiteAb application tags, omitting attributions contradicted by source review. */
-  citedApps?: string;
   vendorCites?: number;
   vendorVal?: string;
   usesNote?: string;
+  /** Research Resource Identifier from the Antibody Registry, such as `AB_1850180`. */
   rrid?: string;
   usedIn?: string;
   uses?: Use[];

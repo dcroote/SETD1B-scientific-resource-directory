@@ -88,7 +88,7 @@ export function dataJson(catalog: Catalog) {
     ...(site.condition && { condition: site.condition }),
     asOf,
     scope: strip(site.scopeNote),
-    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`citeab\` is its CiteAb citation count, absent when none was curated. Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
+    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`rrid\` is its ID in the Antibody Registry (antibodyregistry.org). Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
     evidenceLevels: EVIDENCE_LEVELS,
     useStatuses: Object.fromEntries(
       Object.entries(USE_STATUS).map(([status, { label }]) => [status, label]),
@@ -118,6 +118,8 @@ function llmsLine(r: ExportedRecord) {
   ]
     .filter(Boolean)
     .map((fact) => md(String(fact)));
+  // A code span, so the identifier reads verbatim, with no Markdown escapes.
+  if (r.type === "antibody" && r.rrid) facts.push(`\`RRID:${r.rrid}\``);
   const title = md(r.title);
   const name = r.url ? `[${title}](${mdUrl(r.url)})` : title;
   return `- ${name} \`${r.id}\`${facts.length ? ": " + facts.join(" · ") : ""}`;
