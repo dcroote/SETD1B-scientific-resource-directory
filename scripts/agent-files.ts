@@ -45,6 +45,8 @@ function exportRecord(r: Resource, catalog: Catalog) {
     ...r,
     typeLabel: TYPE_LABEL[r.type],
     title: titleOf(r),
+    // The one HTML field in a record, as plain text like every other field.
+    ...(r.type === "model" && { name: strip(r.name) }),
     areas: r.areas.map((id) => catalog.area(id).name),
     refs: r.refs.map((id) => publication(catalog, id)),
     howToGet: accessFor(r)?.name,
@@ -85,7 +87,7 @@ export function dataJson(catalog: Catalog) {
     organization: site.organization,
     ...(site.condition && { condition: site.condition }),
     asOf,
-    scope: site.scopeNote,
+    scope: strip(site.scopeNote),
     howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`citeab\` is its CiteAb citation count, absent when none was curated. Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
     evidenceLevels: EVIDENCE_LEVELS,
     useStatuses: Object.fromEntries(
@@ -95,8 +97,8 @@ export function dataJson(catalog: Catalog) {
   };
 }
 
-// Markdown text and link targets, escaped so a title cannot break the list.
-const md = (s: string) => strip(s).replace(/([[\]\\*_`])/g, "\\$1");
+// Markdown text and link targets, escaped so curated text cannot break the list.
+const md = (s: string) => s.replace(/([[\]\\*_`<])/g, "\\$1");
 const mdUrl = (url: string) =>
   url.replace(
     /[()\s]/g,
@@ -137,7 +139,7 @@ export function llmsTxt(data: ReturnType<typeof dataJson>) {
         .map(([status, label]) => `- ${status}: ${label}`)
         .join("\n"),
       "## Scope",
-      strip(data.scope),
+      md(data.scope),
       ...types.flatMap((type) => [
         `## ${TYPE_PLURAL[type]}`,
         data.records
@@ -149,15 +151,11 @@ export function llmsTxt(data: ReturnType<typeof dataJson>) {
   );
 }
 
-// The files to publish beside index.html, by name. Curated text can carry display markup
-// (italic gene names, superscript alleles); every string in data.json is plain text.
+// The files to publish beside index.html, by name.
 export function agentFiles(catalog: Catalog) {
   const data = dataJson(catalog);
   return {
-    [DATA_FILE]:
-      JSON.stringify(data, (_, v: unknown) =>
-        typeof v === "string" ? strip(v) : v,
-      ) + "\n",
+    [DATA_FILE]: JSON.stringify(data) + "\n",
     [LLMS_FILE]: llmsTxt(data),
   };
 }

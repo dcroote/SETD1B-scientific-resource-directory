@@ -5,6 +5,7 @@ import { content } from "#content/index.ts";
 import type {
   Antibody,
   Dataset,
+  Model,
   Paper,
   PaperGroup,
   Reagent,
@@ -60,6 +61,22 @@ export function fixtureAntibody(id: string, react = "Human, mouse"): Antibody {
     react,
     access: "vendor",
     where: "Fixture vendor",
+    url: link(id),
+    areas: [area],
+  };
+}
+
+// `name` is HTML, as for curated models.
+export function fixtureModel(id: string, name: string): Model {
+  return {
+    type: "model",
+    id,
+    name,
+    plain: name,
+    what: "Model fixture",
+    organism: "Mouse",
+    access: "repository",
+    where: "Fixture repository",
     url: link(id),
     areas: [area],
   };

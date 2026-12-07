@@ -7,7 +7,12 @@ import { createCatalog } from "../src/catalog.ts";
 import type { DirectoryData } from "../src/types.ts";
 import { DATA_FILE, LLMS_FILE, agentFiles, dataJson } from "./agent-files.ts";
 import { SITE_FILES, buildSite } from "./build.ts";
-import { fixtureAntibody, fixturePaper, fixtureReagent } from "./fixtures.ts";
+import {
+  fixtureAntibody,
+  fixtureModel,
+  fixturePaper,
+  fixtureReagent,
+} from "./fixtures.ts";
 
 const catalog = createCatalog(content);
 const files = agentFiles(catalog);
@@ -16,6 +21,7 @@ const files = agentFiles(catalog);
 interface PublishedRecord {
   id: string;
   title: string;
+  name?: string;
   notes?: string;
   citeab?: number;
   evidence?: { reportedUses: number };
@@ -73,20 +79,24 @@ test("record text is plain, with no display markup", () => {
     assert.equal(text.match(/<\/?[a-z][^<>]*>/i), null, name);
 });
 
-test("comparison signs in curated text are kept as written", () => {
-  const notes = "Ages < 5 or > 10 years; p<0.05";
+test("plain-text fields are published exactly as curated", () => {
+  const notes = "Ages < 5 or > 10 years; p<0.05; IC50<b and c>d";
   const paper = { ...fixturePaper("p-fixture-signs", 99000004), notes };
   const fileSet = filesWith((data) => data.papers.push(paper));
   assert.equal(published(fileSet, paper.id).notes, notes);
 });
 
-test("a superscript in a name stays separated from the text before it", () => {
-  const paper = {
-    ...fixturePaper("p-fixture-sup", 99000002),
-    title: "Gene<sup>tm1</sup> mice",
-  };
-  const fileSet = filesWith((data) => data.papers.push(paper));
-  assert.equal(published(fileSet, paper.id).title, "Gene tm1 mice");
+test("a model's HTML name is published as plain text", () => {
+  const model = fixtureModel(
+    "m-fixture-html",
+    "<i>Gene</i><sup>tm1</sup> mice",
+  );
+  const record = published(
+    filesWith((data) => data.models.push(model)),
+    model.id,
+  );
+  assert.equal(record.name, "Gene tm1 mice");
+  assert.equal(record.title, "Gene tm1 mice");
 });
 
 test("an uncounted CiteAb total stays absent and a zero stays zero", () => {

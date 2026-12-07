@@ -145,6 +145,22 @@ test("supporting links have labels and HTTPS destinations", () => {
   }
 });
 
+// Only a model's `name` is HTML. The page escapes every other field, so a tag there would
+// show as literal text.
+test("markup appears only in HTML fields", () => {
+  const tag = /<\/?[a-z][^<>]*>/i;
+  const found: string[] = [];
+  function check(value: unknown, path: string) {
+    if (typeof value === "string" && tag.test(value))
+      found.push(`${path}: ${value}`);
+    else if (value && typeof value === "object")
+      for (const [key, v] of Object.entries(value)) check(v, `${path}.${key}`);
+  }
+  for (const r of catalog.all)
+    check(r.type === "model" ? { ...r, name: "" } : r, r.id);
+  problems("markup in plain-text fields", found);
+});
+
 test("asOf is a date", () => {
   assert.ok(
     !Number.isNaN(new Date(catalog.asOf).getTime()),
