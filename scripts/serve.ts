@@ -3,10 +3,13 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, relative, resolve, sep } from "node:path";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSite } from "./build.ts";
+import { promisify } from "node:util";
+import { SITE_FILES } from "./build.ts";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const base = resolve(root, process.argv[2] ?? ".");
@@ -19,6 +22,23 @@ const types: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
 };
+// From the repository root, a request for a built file runs the build into a scratch folder
+// first. The build runs in a fresh Node process: this one keeps the content/ and src/ modules
+// it first imported, so building here would mix stale data with the freshly bundled page.
+// Requests that arrive while a build runs share it.
+const builtDir = await mkdtemp(join(tmpdir(), "directory-preview-"));
+let building: Promise<unknown> | undefined;
+function build() {
+  building ??= promisify(execFile)(
+    process.execPath,
+    [...process.execArgv, join(root, "scripts/build.ts"), builtDir],
+    { cwd: root },
+  ).finally(() => {
+    building = undefined;
+  });
+  return building;
+}
+
 async function serve(req: IncomingMessage, res: ServerResponse) {
   let path: string;
   try {
@@ -38,9 +58,9 @@ async function serve(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(403).end();
     return;
   }
-  // From the repository root, serve the published files built from current source.
-  const built = base === root ? (await buildSite())[rel] : undefined;
-  const body = built ?? (await readFile(file));
+  const built = base === root && SITE_FILES.find((name) => name === rel);
+  if (built) await build();
+  const body = await readFile(built ? join(builtDir, built) : file);
   res
     .writeHead(200, {
       "content-type": types[extname(file)] ?? "application/octet-stream",

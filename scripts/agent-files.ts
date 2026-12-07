@@ -32,6 +32,7 @@ function publication(catalog: Catalog, id: CitationId) {
     pmid: p.pmid,
     doi: p.doi,
     citation: `${p.au} ${p.year}, ${p.jr}`,
+    authors: p.authors,
     url: p.url,
   };
 }
@@ -62,7 +63,6 @@ function exportRecord(r: Resource, catalog: Catalog) {
         reportedUses: evidence.eligibleCount,
         labs: evidence.labs,
         ...(r.type === "antibody" && {
-          citeabCitations: evidence.cites,
           applications: evidence.applications.filter((a) => a.level !== "none"),
         }),
       },
@@ -86,7 +86,7 @@ export function dataJson(catalog: Catalog) {
     ...(site.condition && { condition: site.condition }),
     asOf,
     scope: site.scopeNote,
-    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
+    howToUse: `${HOW_TO_OPEN} \`refs\` are the papers a record cites. An antibody's \`citeab\` is its CiteAb citation count, absent when none was curated. Models, antibodies and reagents carry \`evidence\`, scored from their \`uses\`: published uses with a curation status. Uses with status \`excluded\` stay listed with the reason in \`note\` but do not count as evidence.`,
     evidenceLevels: EVIDENCE_LEVELS,
     useStatuses: Object.fromEntries(
       Object.entries(USE_STATUS).map(([status, { label }]) => [status, label]),

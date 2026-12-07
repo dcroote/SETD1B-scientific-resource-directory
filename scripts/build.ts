@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
-import { agentFiles } from "./agent-files.ts";
+import { DATA_FILE, LLMS_FILE, agentFiles } from "./agent-files.ts";
 import { fill, paletteCss, placeholders } from "./page.ts";
 
 const root = new URL("../", import.meta.url);
@@ -82,8 +82,11 @@ export async function buildPage(): Promise<string> {
   }
   return html;
 }
-// Every file to publish, by its path in the output folder.
-export async function buildSite(): Promise<Record<string, string>> {
+// The files the build writes, by their path in the output folder.
+export const SITE_FILES = ["index.html", DATA_FILE, LLMS_FILE] as const;
+export type SiteFile = (typeof SITE_FILES)[number];
+
+export async function buildSite(): Promise<Record<SiteFile, string>> {
   return {
     "index.html": await buildPage(),
     ...agentFiles(createCatalog(content)),
