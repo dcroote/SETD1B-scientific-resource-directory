@@ -123,7 +123,7 @@ do not count as evidence of use.
 
 Use the primary `url` for the most useful access point. Listed resources can
 also supply labeled `links` to files or companion data from the same experiment. An antibody's `url`
-is its vendor product page; put its CiteAb page, if any, in `citeabUrl`.
+is its vendor product page, and its `rrid` is its ID in the Antibody Registry, such as `AB_1850180`.
 
 pnpm will not install package versions published in the last 14 days
 (`minimumReleaseAge` in `pnpm-workspace.yaml`), and Dependabot waits the same

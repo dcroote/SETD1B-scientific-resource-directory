@@ -17,7 +17,7 @@ export const data: DirectoryData = {
     ]},
   ],
   antibodies: [
-    {type:'antibody', id:'a-EX001', name:'EX-001', brand:'Example Antibodies', host:'Rabbit polyclonal', apps:'WB, IHC', react:'Human, mouse', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-001', areas:['models'], citeab:1, uses:[
+    {type:'antibody', id:'a-EX001', name:'EX-001', brand:'Example Antibodies', host:'Rabbit polyclonal', apps:'WB, IHC', react:'Human, mouse', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-001', areas:['models'], uses:[
       {status:'verified', doi:'10.5555/example-study', year:2025, au:'Roe R', jr:'Example Lab J', app:'WB', sample:'Mouse brain, knockout vs control', ko:true, aboutGene:true, src:'Full text'}
     ]},
     {type:'antibody', id:'a-EX002', name:'EX-002', brand:'Example Antibodies', target:'H3K4me3', host:'As sold by vendor', apps:'ChIP', react:'Mouse (as used)', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-002', areas:['models']},

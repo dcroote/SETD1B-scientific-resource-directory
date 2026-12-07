@@ -135,17 +135,15 @@ test("entry links use https", () => {
   );
 });
 
-// An antibody's `url` is where to buy it. Its CiteAb page, if curated, is `citeabUrl`.
-test("antibodies link to a vendor, with any CiteAb page as citeabUrl", () => {
-  const citeab = /^https:\/\/www\.citeab\.com\//;
+// An RRID names one product in the Antibody Registry, so no two antibodies share one.
+test("antibody RRIDs are Antibody Registry IDs, one per product", () => {
+  const ids = catalog.antibodies.flatMap((a) => (a.rrid ? [a.rrid] : []));
   problems(
-    "antibody links",
-    catalog.antibodies.flatMap((a) => [
-      ...(citeab.test(a.url) ? [`${a.id}: url is a CiteAb page`] : []),
-      ...(a.citeabUrl && !citeab.test(a.citeabUrl)
-        ? [`${a.id}: citeabUrl is not a CiteAb page: ${a.citeabUrl}`]
-        : []),
-    ]),
+    "antibody RRIDs",
+    [
+      ...ids.filter((rrid) => !/^AB_\d+$/.test(rrid)),
+      ...ids.filter((rrid, i) => ids.indexOf(rrid) !== i),
+    ].map((rrid) => `${rrid}: expected a unique ID like AB_1850180`),
   );
 });
 

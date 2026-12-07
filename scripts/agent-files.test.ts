@@ -23,7 +23,6 @@ interface PublishedRecord {
   title: string;
   name?: string;
   notes?: string;
-  citeab?: number;
   evidence?: { reportedUses: number };
   uses?: { countsAsEvidence: boolean }[];
   refs: { authors: string[] }[];
@@ -97,18 +96,6 @@ test("a model's HTML name is published as plain text", () => {
   );
   assert.equal(record.name, "Gene tm1 mice");
   assert.equal(record.title, "Gene tm1 mice");
-});
-
-test("an uncounted CiteAb total stays absent and a zero stays zero", () => {
-  const uncounted = fixtureAntibody("a-fixture-uncounted");
-  const zero = { ...fixtureAntibody("a-fixture-zero"), citeab: 0 };
-  const fileSet = filesWith((data) => data.antibodies.push(uncounted, zero));
-  assert.doesNotMatch(
-    JSON.stringify(published(fileSet, uncounted.id)),
-    /"citeab\w*":/i,
-    "no CiteAb count field anywhere in the record",
-  );
-  assert.equal(published(fileSet, zero.id).citeab, 0);
 });
 
 test("a cited publication carries its authors, also when it is not a listed paper", () => {

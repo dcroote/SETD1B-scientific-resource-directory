@@ -96,6 +96,11 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
       ],
       ["Reacts with", esc(r.react)],
     );
+    if (r.rrid)
+      facts.push([
+        "RRID",
+        `<a class="mono" href="https://www.antibodyregistry.org/${encodeURIComponent(r.rrid)}" target="_blank" rel="noopener">RRID:${esc(r.rrid)}</a>`,
+      ]);
     if (r.target) facts.push(["Target", esc(r.target)]);
     if (r.usedIn) facts.push(["Used in", esc(r.usedIn)]);
   } else if (r.type === "reference") {
@@ -174,27 +179,18 @@ function useRow(u: Use) {
   </tr>`;
 }
 
-function evidenceHtml(r: Resource, e: Evidence | null, gene: string) {
+function evidenceHtml(r: Resource, e: Evidence | null) {
   if (!e) return "";
   const antibody = r.type === "antibody" ? r : undefined;
   const rows = e.uses.map(useRow).join("");
   const counts = [
-    antibody?.citeab !== undefined
-      ? `CiteAb: <strong>${antibody.citeab}</strong> citation${antibody.citeab === 1 ? "" : "s"}${antibody.citedApps ? ` (application tags: ${esc(antibody.citedApps)})` : ""}`
-      : "",
     antibody?.vendorCites
       ? `Vendor lists <strong>${antibody.vendorCites}</strong> publications`
       : "",
   ]
     .filter(Boolean)
     .join(" · ");
-  // The product's own CiteAb page, or a CiteAb search when only a count was curated.
-  const citeabPage =
-    antibody?.citeabUrl ??
-    (antibody?.citeab
-      ? `https://www.citeab.com/antibodies/search?q=${encodeURIComponent(gene)}`
-      : undefined);
-  return `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e, false)}${applicationBadges(e)}</div><p>${esc(e.explanation)}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${antibody?.usesNote ? `<p class="src muted">${esc(antibody.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}${citeabPage ? `<a href="${esc(citeabPage)}" target="_blank" rel="noopener">See citations on CiteAb</a>` : ""}</section>`;
+  return `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e)}${applicationBadges(e)}</div><p>${esc(e.explanation)}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${antibody?.usesNote ? `<p class="src muted">${esc(antibody.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}</section>`;
 }
 
 export function detailHtml(
@@ -205,7 +201,7 @@ export function detailHtml(
 ) {
   const facts = detailFacts(r, catalog, query.highlight);
   const rel = catalog.relatedTo(r);
-  return `<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, r.evidence, catalog.site.gene)}
+  return `<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, r.evidence)}
     <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
     ${rel.linked.length ? `<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}

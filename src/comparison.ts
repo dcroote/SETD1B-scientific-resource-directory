@@ -22,8 +22,6 @@ function applicationCell(use?: ApplicationEvidence): Cell {
       return { html: `✓ Published (${use.count})`, cls: "yes" };
     case "reported":
       return { html: "Reported", cls: "mid" };
-    case "cited":
-      return { html: "Cited", cls: "mid" };
     case "vendor":
       return { html: "Vendor-listed", cls: "no" };
     case "none":
@@ -113,10 +111,12 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
       label: string,
       value: (a: Antibody) => string | undefined,
     ) => field(label, (r) => (r.type === "antibody" ? value(r) : undefined));
-    antibodyField("CiteAb citations", (a) => a.citeab?.toString());
     antibodyField("Brand", (a) => (a.brand ? esc(a.brand) : undefined));
     antibodyField("Host", (a) => a.host || undefined);
     antibodyField("Reacts with", (a) => (a.react ? esc(a.react) : undefined));
+    antibodyField("RRID", (a) =>
+      a.rrid ? `<span class="mono">RRID:${esc(a.rrid)}</span>` : undefined,
+    );
     for (const app of APPLICATIONS) {
       rows.push(
         comparisonRow(
@@ -141,6 +141,6 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog) {
       : undefined,
   );
   return `<h2 id="d-title">Comparing ${items.length} resources</h2>
-    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means the use is attributed but not confirmed; <strong>Cited</strong> means CiteAb attributes that application and the tag has not been ruled out by source checking; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
+    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means the use is attributed but not confirmed; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
     <div class="cmpwrap"><table class="cmp"><thead><tr><th scope="col"><span class="sr">Attribute</span></th>${items.map((r) => `<th scope="col"><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span><br>${displayTitle(r)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }

@@ -4,7 +4,7 @@ export const APPLICATIONS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"] as const;
 type Application = (typeof APPLICATIONS)[number];
 export type ApplicationEvidence =
   | { app: Application; level: "published"; count: number }
-  | { app: Application; level: "reported" | "cited" | "vendor" | "none" };
+  | { app: Application; level: "reported" | "vendor" | "none" };
 
 export const USE_STATUS = {
   verified: { rank: 0, label: "Verified in full text", cls: "st-ok" },
@@ -31,7 +31,7 @@ export const USE_STATUS = {
 export const EVIDENCE_LEVELS = [
   { score: 3, name: "Strong: verified knockout/knockdown or 2+ labs" },
   { score: 2, name: "Verified use in a paper" },
-  { score: 1, name: "Reported or cited, not verified" },
+  { score: 1, name: "Reported, not verified" },
   { score: 0, name: "No published use found" },
 ] as const;
 
@@ -51,7 +51,6 @@ function applicationEvidence(
     const count = verified.filter(matches).length;
     if (count) return { app, level: "published", count };
     if (eligible.some(matches)) return { app, level: "reported" };
-    if (includesApp(antibody.citedApps, app)) return { app, level: "cited" };
     if (includesApp(antibody.apps, app)) return { app, level: "vendor" };
     return { app, level: "none" };
   });
@@ -67,11 +66,10 @@ interface Findings {
   eligible: Use[];
   verified: Use[];
   labs: string[];
-  citations: number;
 }
 
 function strength(
-  { eligible, verified, labs, citations }: Findings,
+  { eligible, verified, labs }: Findings,
   { site, fullTextPapers }: EvidenceContext,
 ) {
   if (verified.some((use) => use.ko))
@@ -111,17 +109,10 @@ function strength(
         "Publications are listed for it, but none has been confirmed in a paper’s full text yet.",
     };
   }
-  if (citations)
-    return {
-      score: 1,
-      label: "Cited, unchecked",
-      explanation:
-        "Citation databases count publications naming this product, but how it was used has not been checked.",
-    };
   return {
     score: 0,
     label: "No published use",
-    explanation: `No publication using this item was found in the ${fullTextPapers} full-text ${site.gene} papers, the vendor’s citation list or CiteAb.`,
+    explanation: `No publication using this item was found in the ${fullTextPapers} full-text ${site.gene} papers or the vendor’s citation list.`,
   };
 }
 
@@ -136,14 +127,12 @@ export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   const labs = [
     ...new Set(verified.flatMap((use) => (use.lab ? [use.lab] : []))),
   ];
-  const cites = r.type === "antibody" ? (r.citeab ?? 0) : 0;
   return {
-    ...strength({ eligible, verified, labs, citations: cites }, context),
+    ...strength({ eligible, verified, labs }, context),
     uses,
     eligibleCount: eligible.length,
     verifiedCount: verified.length,
     labs,
-    cites,
     applications:
       r.type === "antibody" ? applicationEvidence(r, eligible, verified) : [],
   };
