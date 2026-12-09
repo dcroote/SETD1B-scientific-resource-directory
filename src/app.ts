@@ -2,7 +2,14 @@ import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";
 import { EVIDENCE_LEVELS, evaluateEvidence } from "./evidence.ts";
-import { html, joinHtml, raw, type Html, type HtmlValue } from "./html.ts";
+import {
+  html,
+  joinHtml,
+  raw,
+  setHtml,
+  type Html,
+  type HtmlValue,
+} from "./html.ts";
 import {
   applicationBadges,
   evidenceChip,
@@ -263,11 +270,14 @@ export function startDirectory(catalog: Catalog, document: Document) {
 
   /* ---------- facets, tabs, table ---------- */
   function renderTabs() {
-    $("#tabs").innerHTML = html`${TABS.map((t) => {
-      const gap = t.id === "gap" ? " gap" : "";
-      const selected = state.tab === t;
-      return html`<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${selected ? "true" : "false"}" aria-controls="panel" tabindex="${selected ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${filteredRows(t).length}</span></button>`;
-    })}`.markup;
+    setHtml(
+      $("#tabs"),
+      TABS.map((t) => {
+        const gap = t.id === "gap" ? " gap" : "";
+        const selected = state.tab === t;
+        return html`<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${selected ? "true" : "false"}" aria-controls="panel" tabindex="${selected ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${filteredRows(t).length}</span></button>`;
+      }),
+    );
     $("#panel").setAttribute("aria-labelledby", "tab-" + state.tab.id);
   }
   function renderOptions(key: FacetKey) {
@@ -275,13 +285,16 @@ export function startDirectory(catalog: Catalog, document: Document) {
     const selected = state.filters[key];
     const available = new Set(state.tab.rows.flatMap(values));
     const matching = filteredRows(state.tab, key);
-    $("#f-" + key).innerHTML = html`${options
-      .filter((it) => selected.has(it.id) || available.has(it.id))
-      .map((it) => {
-        const n = matching.filter((r) => values(r).includes(it.id)).length;
-        const id = `f-${key}-${it.id}`;
-        return html`<label class="opt${n ? "" : " zero"}" for="${id}"><input type="checkbox" id="${id}" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${it.name}<span class="n">${n}</span></label>`;
-      })}`.markup;
+    setHtml(
+      $("#f-" + key),
+      options
+        .filter((it) => selected.has(it.id) || available.has(it.id))
+        .map((it) => {
+          const n = matching.filter((r) => values(r).includes(it.id)).length;
+          const id = `f-${key}-${it.id}`;
+          return html`<label class="opt${n ? "" : " zero"}" for="${id}"><input type="checkbox" id="${id}" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${it.name}<span class="n">${n}</span></label>`;
+        }),
+    );
   }
   function metaOf(r: DirectoryRow): HtmlValue {
     if (r.type === "paper")
@@ -361,9 +374,10 @@ export function startDirectory(catalog: Catalog, document: Document) {
             : "none",
         ),
       );
-    $("#rows").innerHTML = (
+    setHtml(
+      $("#rows"),
       rows.length
-        ? html`${rows.map((r) => {
+        ? rows.map((r) => {
             const selected = picked.has(r.id),
               full = picked.size >= 4 && !selected;
             return html`<tr class="${selected ? "picked" : ""}">
@@ -374,9 +388,9 @@ export function startDirectory(catalog: Catalog, document: Document) {
       <td class="yr">${r.year || ""}</td>
       <td class="evcell">${r.evidence ? [evidenceChip(r.evidence), applicationBadges(r.evidence)] : ""}</td>
       <td>${accessCell(r)}</td></tr>`;
-          })}`
-        : html`<tr class="empty"><td colspan="7"><strong>No resources match.</strong> Try a shorter search or clear the filters.</td></tr>`
-    ).markup;
+          })
+        : html`<tr class="empty"><td colspan="7"><strong>No resources match.</strong> Try a shorter search or clear the filters.</td></tr>`,
+    );
   }
   function renderChips() {
     const chips = [...state.filters.areas].map((a) => ({
@@ -384,10 +398,13 @@ export function startDirectory(catalog: Catalog, document: Document) {
       k: "area",
       v: a,
     }));
-    $("#achips").innerHTML = html`${chips.map(
-      (c) =>
-        html`<button type="button" class="achip" data-k="${c.k}" data-v="${c.v || ""}" aria-label="Remove filter ${c.label}">${c.label}<span aria-hidden="true">×</span></button>`,
-    )}`.markup;
+    setHtml(
+      $("#achips"),
+      chips.map(
+        (c) =>
+          html`<button type="button" class="achip" data-k="${c.k}" data-v="${c.v || ""}" aria-label="Remove filter ${c.label}">${c.label}<span aria-hidden="true">×</span></button>`,
+      ),
+    );
     const hasFilters = Object.values(state.filters).some(
       (selected) => selected.size,
     );
@@ -399,10 +416,13 @@ export function startDirectory(catalog: Catalog, document: Document) {
     $("#tray").hidden = !n;
     $("#tray-txt").textContent =
       n < 2 ? "Tick one more to compare" : `${n} of 4 selected`;
-    $("#picks").innerHTML = html`${[...picked.values()].map(
-      (r) =>
-        html`<span class="pick"><span>${titleOf(r)}</span><button type="button" data-unpick="${r.id}" aria-label="Remove ${titleOf(r).slice(0, 60)} from comparison">×</button></span>`,
-    )}`.markup;
+    setHtml(
+      $("#picks"),
+      [...picked.values()].map(
+        (r) =>
+          html`<span class="pick"><span>${titleOf(r)}</span><button type="button" data-unpick="${r.id}" aria-label="Remove ${titleOf(r).slice(0, 60)} from comparison">×</button></span>`,
+      ),
+    );
     element(document, "#tray-go", "button").disabled = n < 2;
   }
   function render() {
@@ -446,24 +466,18 @@ export function startDirectory(catalog: Catalog, document: Document) {
     const r = byId.get(id);
     if (!r) return;
     openId = id;
-    $("#d-type").innerHTML =
-      html`<span class="typelabel t-${r.type}">${typeLabel(r)}</span>`.markup;
-    $("#d-body").innerHTML = detailHtml(
-      r,
-      catalog,
-      state.query,
-      picked.has(id),
-    ).markup;
+    setHtml(
+      $("#d-type"),
+      html`<span class="typelabel t-${r.type}">${typeLabel(r)}</span>`,
+    );
+    setHtml($("#d-body"), detailHtml(r, catalog, state.query, picked.has(id)));
     openDrawer(false);
     if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
   }
   function openCompare() {
     openId = null;
-    $("#d-type").innerHTML = html`<span class="eyebrow">Compare</span>`.markup;
-    $("#d-body").innerHTML = comparisonHtml(
-      [...picked.values()],
-      catalog,
-    ).markup;
+    setHtml($("#d-type"), html`<span class="eyebrow">Compare</span>`);
+    setHtml($("#d-body"), comparisonHtml([...picked.values()], catalog));
     openDrawer(true);
   }
   function selectText(el: Element | null) {

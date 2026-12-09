@@ -19,10 +19,6 @@ export class Html {
   constructor(markup: string) {
     this.markup = markup;
   }
-
-  toString(): string {
-    return this.markup;
-  }
 }
 
 export type HtmlValue =
@@ -58,4 +54,8 @@ export function joinHtml(
 ): Html {
   const parts = values.map(render).filter((part) => part !== "");
   return new Html(parts.join(render(separator)));
+}
+
+export function setHtml(el: Element, value: HtmlValue): void {
+  el.innerHTML = render(value);
 }

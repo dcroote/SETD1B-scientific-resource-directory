@@ -106,6 +106,7 @@ export type Antibody = Listed & {
   host: string;
   apps: string;
   react: string;
+  /** Required even when `access` is "authors". */
   url: string;
   target?: string;
   vendorCites?: number;
@@ -125,11 +126,13 @@ export type Reagent = Listed & {
 export type Dataset = Listed & {
   type: "dataset";
   what: string;
+  /** Required even when `access` is "authors". */
   url: string;
 };
 export type PatientResource = Listed & {
   type: "patient";
   what: string;
+  /** Required even when `access` is "authors". */
   url: string;
   contacts?: Contact[];
 };
@@ -139,6 +142,7 @@ export type Tool = Listed & {
   type: "tool";
   kind: ToolKind;
   what: string;
+  /** Required even when `access` is "authors". */
   url: string;
 };
 export interface Gap extends Entry {

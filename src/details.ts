@@ -196,16 +196,10 @@ function evidenceHtml(r: Resource, e: Evidence | null) {
   if (!e) return html``;
   const antibody = r.type === "antibody" ? r : undefined;
   const rows = e.uses.map(useRow);
-  const counts = joinHtml(
-    [
-      antibody?.vendorCites
-        ? html`Vendor lists <strong>${antibody.vendorCites}</strong> publications`
-        : "",
-    ],
-    " · ",
-  );
   return html`<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e)}${applicationBadges(e)}</div><p>${e.explanation}</p>${
-    counts.markup ? html`<p class="src muted">${counts}</p>` : ""
+    antibody?.vendorCites
+      ? html`<p class="src muted">Vendor lists <strong>${antibody.vendorCites}</strong> publications</p>`
+      : ""
   }${
     rows.length
       ? html`<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>`

@@ -5,7 +5,14 @@ import { createCatalog } from "../src/catalog.ts";
 import { comparisonHtml } from "../src/comparison.ts";
 import { detailHtml } from "../src/details.ts";
 import { eligibleUses, evaluateEvidence } from "../src/evidence.ts";
-import { Html, html, joinHtml, raw, type HtmlValue } from "../src/html.ts";
+import {
+  Html,
+  html,
+  joinHtml,
+  raw,
+  setHtml,
+  type HtmlValue,
+} from "../src/html.ts";
 import { createQuery, searchText } from "../src/search.ts";
 import type { DirectoryRow } from "../src/presentation.ts";
 import type { Resource, Use } from "../src/types.ts";
@@ -18,7 +25,12 @@ test("html escapes interpolated strings and preserves safe markup", () => {
     value.markup,
     `<a title="a &amp; &quot;b&quot; &lt;c&gt; &#39;d&#39;">&lt;script&gt;</a>`,
   );
-  assert.equal(String(value), value.markup);
+});
+
+test("setHtml writes rendered markup directly into an element", () => {
+  const target = { innerHTML: "" } as Element;
+  setHtml(target, [html`<b>${"A & B"}</b>`, false, null, html`<i>ok</i>`]);
+  assert.equal(target.innerHTML, "<b>A &amp; B</b><i>ok</i>");
 });
 
 test("html preserves 0, omits false/null/undefined, and flattens nested Html and arrays", () => {
@@ -153,4 +165,9 @@ test("detailHtml and comparisonHtml auto-escape URLs, area labels, lang, alias, 
   assert.ok(comparison.markup.includes("Rabbit &amp; &lt;goat&gt;"));
   assert.ok(!comparison.markup.includes("<area>"));
   assert.ok(!comparison.markup.includes("<goat>"));
+  // Empty rows (e.g. Institution when neither item has one) are omitted, while
+  // partially empty rows (e.g. PMID on paper vs antibody) substitute "—".
+  assert.ok(!comparison.markup.includes(">Institution<"));
+  assert.ok(comparison.markup.includes('<th scope="row">PMID</th>'));
+  assert.ok(comparison.markup.includes('<td class="">—</td>'));
 });

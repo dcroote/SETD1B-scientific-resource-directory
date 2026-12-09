@@ -153,23 +153,25 @@ function isHttpsUrl(url: string): boolean {
   }
 }
 
-test("entry, use, citation, and site links use valid HTTPS URLs", () => {
+test("entry, supporting, use, citation, and site links use valid HTTPS URLs", () => {
   const urls: [label: string, url: string][] = [
     ["site.organization.url", content.site.organization.url],
     ["site.pubmedUrl", content.site.pubmedUrl],
-    ...catalog.all.flatMap((r): [string, string][] => [
-      ...(r.url !== undefined ? [[r.id, r.url] as [string, string]] : []),
-      ...("uses" in r && r.uses
-        ? r.uses.flatMap((u, i): [string, string][] =>
-            u.url !== undefined ? [[`${r.id}.uses[${i}]`, u.url]] : [],
-          )
-        : []),
-    ]),
-    ...content.data.citationStubs.map((stub, i): [string, string] => [
-      `citationStubs[${i}]`,
-      stub.url,
-    ]),
   ];
+  for (const r of catalog.all) {
+    if (r.url !== undefined) urls.push([r.id, r.url]);
+    if ("links" in r && r.links) {
+      for (const [i, link] of r.links.entries())
+        urls.push([`${r.id}.links[${i}]`, link.url]);
+    }
+    if ("uses" in r && r.uses) {
+      for (const [i, use] of r.uses.entries()) {
+        if (use.url !== undefined) urls.push([`${r.id}.uses[${i}]`, use.url]);
+      }
+    }
+  }
+  for (const [i, stub] of content.data.citationStubs.entries())
+    urls.push([`citationStubs[${i}]`, stub.url]);
   problems(
     "non-https links",
     urls
@@ -206,12 +208,11 @@ test("antibodies link to their own pages", () => {
   );
 });
 
-test("supporting links have labels and HTTPS destinations", () => {
+test("supporting links have labels", () => {
   for (const entry of catalog.all) {
     if (!("links" in entry)) continue;
-    for (const { label, url } of entry.links ?? []) {
+    for (const { label } of entry.links ?? []) {
       assert.ok(label.trim(), entry.id);
-      assert.equal(new URL(url).protocol, "https:", entry.id);
     }
   }
 });
