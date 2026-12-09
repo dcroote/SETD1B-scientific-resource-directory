@@ -1,5 +1,5 @@
 import type { Catalog } from "./catalog.ts";
-import { USE_STATUS, type Evidence } from "./evidence.ts";
+import { USE_STATUS } from "./evidence.ts";
 import { html, joinHtml, type Html, type HtmlValue } from "./html.ts";
 import {
   applicationBadges,
@@ -12,7 +12,7 @@ import {
   type DirectoryRow,
 } from "./presentation.ts";
 import type { Query } from "./search.ts";
-import type { Contact, Paper, Resource, Use } from "./types.ts";
+import type { Contact, Paper, Resource, SiteConfig, Use } from "./types.ts";
 
 const relList = (items: Resource[]) =>
   html`<ul>${items.map(
@@ -49,9 +49,10 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
       ],
       ["Study type", r.kind || catalog.taxonomy.paperGroups[r.group].name],
     );
+    if (r.milestone) facts.push(["Milestone", hl(r.milestone)]);
     if (r.nrep) facts.push(["Individuals reported", hl(r.nrep)]);
     if (r.inst) facts.push(["Institution", r.inst]);
-    if (r.contacts)
+    if (r.contacts?.length)
       facts.push(["Corresponding author", contactList(r.contacts)]);
     if (r.variants)
       facts.push([
@@ -116,8 +117,6 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
   } else if (r.type !== "gap") {
     facts.push(["What it is", hl(r.what)]);
     if (r.where) facts.push(["Where", r.where]);
-    if (r.type === "patient" && r.contacts)
-      facts.push(["Contact", contactList(r.contacts)]);
     if (r.note) facts.push(["Notes", hl(r.note)]);
   }
   if ("links" in r && r.links?.length)
@@ -140,42 +139,90 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
     ]);
   return facts;
 }
-function accessHtml(r: Resource, catalog: Catalog) {
-  const access = accessFor(r);
-  const confirm = isExperimentalModel(r) ? r.confirm : undefined;
-  const caveat = isExperimentalModel(r) ? r.caveat : undefined;
-  if (r.type === "gap")
-    return html`<div class="gapnote"><strong>Open need.</strong> ${r.what}</div>${
-      r.url
-        ? html`<a class="btn" href="${r.url}" target="_blank" rel="noopener">${r.urlLabel || "See the empty search"}</a>`
-        : ""
-    }`;
-  else if (r.type === "patient" && r.contacts)
-    return html`<div class="getit"><span class="eyebrow">How to reach them</span>${contactList(r.contacts)}<a class="btn" href="${r.url}" target="_blank" rel="noopener">Read the source</a></div>`;
-  else if (r.type === "paper" && !r.pmid)
-    return html`<div class="getit"><span class="eyebrow">Read it</span><span class="how">Not indexed in PubMed. Open it by DOI.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open by DOI</a></div>`;
-  else if (r.type === "paper")
-    return html`<div class="getit"><span class="eyebrow">Read it</span><span class="how">Abstract on PubMed; full-text access depends on the journal.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open on PubMed</a></div>`;
-  else if (r.access === "authors")
-    return html`<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Contact the corresponding author of:</span>${r.refs
-      .map(catalog.citation)
-      .map(
-        (p) =>
-          html`<a href="${p.url}" target="_blank" rel="noopener">${p.au} ${p.year}, <i>${p.jr}</i></a>`,
-      )}${
-      confirm
-        ? html`<span class="note-sm">${confirm === true ? "Model type still to be confirmed from the paper’s methods." : confirm}</span>`
-        : ""
-    }${caveat ? html`<span class="note-sm">${caveat}</span>` : ""}</div>`;
-  else
-    return html`<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${access ? `${access.name}: ` : ""}${r.where || ""}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${r.where || "source"}</a></div>`;
+
+function accessButton(url: string, label: string): Html {
+  return html`<a class="btn" href="${url}" target="_blank" rel="noopener">${label}</a>`;
 }
 
-function useRow(u: Use) {
-  const url = u.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/` : u.url;
+function accessBox(
+  r: Exclude<Resource, { type: "gap" }>,
+  catalog: Catalog,
+): { heading: string; how: string; body?: HtmlValue; button?: HtmlValue } {
+  if (r.type === "paper") {
+    const [how, label] =
+      r.pmid === null
+        ? ["Not indexed in PubMed. Open it by DOI.", "Open by DOI"]
+        : [
+            "Abstract on PubMed; full-text access depends on the journal.",
+            "Open on PubMed",
+          ];
+    return { heading: "Read it", how, button: accessButton(r.url, label) };
+  }
+  const access = accessFor(r)?.name ?? "";
+  const how = [access, r.where].filter(Boolean).join(": ");
+  const button = r.url
+    ? accessButton(
+        r.url,
+        r.access === "authors"
+          ? "Read the source"
+          : `Go to ${r.where || "source"}`,
+      )
+    : "";
+  if (r.type === "patient" && r.contacts?.length) {
+    return {
+      heading: "How to reach them",
+      how,
+      body: contactList(r.contacts),
+      button,
+    };
+  }
+  if (r.access === "authors" && r.refs.length) {
+    return {
+      heading: "How to get it",
+      how: "Contact the corresponding author of:",
+      body: r.refs
+        .map(catalog.citation)
+        .map(
+          (p) =>
+            html`<a href="${p.url}" target="_blank" rel="noopener">${p.au} ${p.year}, <i>${p.jr}</i></a>`,
+        ),
+    };
+  }
+  return {
+    heading: "How to get it",
+    how: r.access === "authors" ? r.where || access : how,
+    button,
+  };
+}
+
+function accessHtml(r: Resource, catalog: Catalog): Html {
+  if (r.type === "gap") {
+    return html`<div class="gapnote"><strong>Open need.</strong> ${r.what}</div>${
+      r.url ? accessButton(r.url, r.urlLabel || "See the empty search") : ""
+    }`;
+  }
+  const { heading, how, body, button } = accessBox(r, catalog);
+  const notes = isExperimentalModel(r)
+    ? [
+        r.confirm === true
+          ? "Model type still to be confirmed from the paper’s methods."
+          : r.confirm,
+        r.caveat,
+      ].map((note) => (note ? html`<span class="note-sm">${note}</span>` : ""))
+    : [];
+  return html`<div class="getit"><span class="eyebrow">${heading}</span>${
+    how ? html`<span class="how">${how}</span>` : ""
+  }${body}${button}${notes}</div>`;
+}
+
+function useRow(u: Use, site: SiteConfig) {
+  const url = u.pmid
+    ? `https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/`
+    : u.url || (u.doi && `https://doi.org/${u.doi}`);
+  const cite = u.year ? `${u.au} ${u.year}` : u.au;
   const publication = url
-    ? html`<a href="${url}" target="_blank" rel="noopener">${u.au} ${u.year || ""}</a>`
-    : u.au;
+    ? html`<a href="${url}" target="_blank" rel="noopener">${cite}</a>`
+    : cite;
   const status = USE_STATUS[u.status];
   const usage = joinHtml(
     [
@@ -186,16 +233,17 @@ function useRow(u: Use) {
     html`<br>`,
   );
   return html`<tr>
-    <td>${publication}<br><i>${u.jr}</i><br><span class="st ${status.cls}">${status.label}</span></td>
+    <td>${publication}<br><i>${u.jr}</i><br><span class="st ${status.cls}">${status.label}</span>${u.aboutGene ? html`<br><span class="src">Studies ${site.gene} directly</span>` : ""}</td>
     <td>${usage}</td>
     <td>${u.lab ? html`${u.lab}<br>` : ""}<span class="src">${u.src}</span></td>
   </tr>`;
 }
 
-function evidenceHtml(r: Resource, e: Evidence | null) {
+function evidenceHtml(r: DirectoryRow, site: SiteConfig) {
+  const e = r.evidence;
   if (!e) return html``;
   const antibody = r.type === "antibody" ? r : undefined;
-  const rows = e.uses.map(useRow);
+  const rows = e.uses.map((u) => useRow(u, site));
   return html`<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e)}${applicationBadges(e)}</div><p>${e.explanation}</p>${
     antibody?.vendorCites
       ? html`<p class="src muted">Vendor lists <strong>${antibody.vendorCites}</strong> publications</p>`
@@ -219,7 +267,7 @@ export function detailHtml(
 ): Html {
   const facts = detailFacts(r, catalog, query.highlight);
   const rel = catalog.relatedTo(r);
-  return html`<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, r.evidence)}
+  return html`<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, catalog.site)}
     <dl class="facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
     <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
     ${rel.linked.length ? html`<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}

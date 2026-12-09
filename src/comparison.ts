@@ -11,7 +11,7 @@ import {
   typeLabel,
   type DirectoryRow,
 } from "./presentation.ts";
-import type { Antibody, Paper } from "./types.ts";
+import type { Antibody, Contact, Paper } from "./types.ts";
 
 interface Cell {
   html: Html;
@@ -45,6 +45,9 @@ function authors(p: Paper) {
   if (p.authors.length <= 2) return p.authors.join(", ") || p.au;
   return `${p.authors[0] ?? p.au}, …, ${p.authors.at(-1) ?? p.au}`;
 }
+function contactNames(contacts?: Contact[]) {
+  return contacts?.map(([name]) => name).join(", ");
+}
 
 export function comparisonHtml(items: DirectoryRow[], catalog: Catalog): Html {
   const rows: Html[] = [];
@@ -72,10 +75,7 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog): Html {
     );
     paperField("Individuals reported", (p) => p.nrep);
     paperField("Institution", (p) => p.inst);
-    field(
-      "Corresponding author",
-      (r) => "contacts" in r && r.contacts.map(([name]) => name).join(", "),
-    );
+    paperField("Corresponding author", (p) => contactNames(p.contacts));
   }
   if (items.some(isExperimentalModel)) {
     field("What it is", (r) => isExperimentalModel(r) && r.what);
@@ -92,9 +92,9 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog): Html {
   field("Evidence of use", (r) => r.evidence?.label);
   field(
     "Verified in full text",
-    (r) =>
-      r.evidence &&
-      `${r.evidence.verifiedCount} of ${r.evidence.uses.length} listed`,
+    ({ evidence }) =>
+      evidence &&
+      `${evidence.verifiedCount} of ${evidence.eligibleCount} eligible ${evidence.eligibleCount === 1 ? "use" : "uses"}`,
   );
   field("Labs using it", (r) => r.evidence?.labs.join("; "));
   if (items.some((r) => r.type === "antibody")) {
@@ -127,6 +127,7 @@ export function comparisonHtml(items: DirectoryRow[], catalog: Catalog): Html {
       !isExperimentalModel(r) &&
       r.what,
   );
+  field("Contact", (r) => r.type === "patient" && contactNames(r.contacts));
   field("Source", (r) =>
     r.url
       ? html`<a href="${r.url}" target="_blank" rel="noopener">Open</a>`
