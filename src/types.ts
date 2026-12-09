@@ -21,7 +21,7 @@ export interface Use {
   app: string;
   src: string;
   pmid?: number | null;
-  doi?: string;
+  doi?: Doi;
   url?: string;
   sample?: string;
   lab?: string;
@@ -64,18 +64,21 @@ export type Paper = Entry &
     milestone?: string;
     citedBy?: string;
   };
-interface Listed extends Entry {
-  name: string;
-  access: Access;
-  where: string;
-  note?: string;
-  /** Supporting files or alternate access points for this resource. */
-  links?: { label: string; url: string }[];
-}
+type ListedAccess =
+  | { access: Exclude<Access, "authors">; url: string }
+  | { access: "authors"; url?: string };
+type Listed = Entry &
+  ListedAccess & {
+    name: string;
+    where: string;
+    note?: string;
+    /** Supporting files or alternate access points for this resource. */
+    links?: { label: string; url: string }[];
+  };
 // Text fields are plain text, which the page escapes. The only HTML fields are the `name` of
 // an experimental model and the site's `scopeNote`.
 /** The fields cell lines and organisms share. */
-interface ModelFields extends Listed {
+type ModelFields = Listed & {
   /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
   name: string;
   what: string;
@@ -86,18 +89,18 @@ interface ModelFields extends Listed {
   confirm?: true | string;
   caveat?: string;
   uses?: Use[];
-}
+};
 /** Cells and the cultures grown from them, such as differentiated neurons and organoids. */
-export interface CellLine extends ModelFields {
+export type CellLine = ModelFields & {
   type: "cell-line";
-}
+};
 /** Animal strains and lines. */
-export interface Organism extends ModelFields {
+export type Organism = ModelFields & {
   type: "organism";
-}
+};
 /** Journals' key resources tables list both as "Experimental models". */
 export type ExperimentalModel = CellLine | Organism;
-export interface Antibody extends Listed {
+export type Antibody = Listed & {
   type: "antibody";
   brand: string;
   host: string;
@@ -112,32 +115,32 @@ export interface Antibody extends Listed {
   rrid?: string;
   usedIn?: string;
   uses?: Use[];
-}
-export interface Reagent extends Listed {
+};
+export type Reagent = Listed & {
   type: "reagent";
   what: string;
   rclass: ReagentClass;
   uses?: Use[];
-}
-export interface Dataset extends Listed {
+};
+export type Dataset = Listed & {
   type: "dataset";
   what: string;
   url: string;
-}
-export interface PatientResource extends Listed {
+};
+export type PatientResource = Listed & {
   type: "patient";
   what: string;
   url: string;
   contacts?: Contact[];
-}
+};
 /** Online databases and software, which RRIDs file together as tools. */
 export type ToolKind = "database" | "software";
-export interface Tool extends Listed {
+export type Tool = Listed & {
   type: "tool";
   kind: ToolKind;
   what: string;
   url: string;
-}
+};
 export interface Gap extends Entry {
   type: "gap";
   name: string;

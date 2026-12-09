@@ -10,10 +10,10 @@ test("highlighting matches the visible text of names containing punctuation", ()
   const name = "R&D (v2) & partners";
   assert.ok(query.matches(name.toLowerCase()));
   assert.equal(
-    query.highlight(name),
+    String(query.highlight(name)),
     "<mark>R&amp;D</mark> <mark>(v2)</mark> &amp; partners",
   );
-  assert.equal(createQuery("amp").highlight("R&D"), "R&amp;D");
+  assert.equal(String(createQuery("amp").highlight("R&D")), "R&amp;D");
 });
 
 test("one-letter search terms filter results and keep their original display", () => {
@@ -21,7 +21,7 @@ test("one-letter search terms filter results and keep their original display", (
   assert.ok(query.matches("lab x"));
   assert.equal(query.matches("lab y"), false);
   assert.equal(query.matchesName("X"), false);
-  assert.equal(query.highlight("Lab X"), "<mark>Lab</mark> X");
+  assert.equal(String(query.highlight("Lab X")), "<mark>Lab</mark> X");
 });
 
 test("an antibody is found by its RRID, with or without the prefix", () => {

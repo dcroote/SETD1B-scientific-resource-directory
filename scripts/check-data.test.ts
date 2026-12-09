@@ -42,6 +42,13 @@ test("every entry has a unique id", () => {
   );
 });
 
+test("every entry id uses only ASCII letters, digits, and hyphens", () => {
+  problems(
+    "ids with unsafe characters",
+    catalog.all.filter((r) => !/^[A-Za-z0-9-]+$/.test(r.id)).map((r) => r.id),
+  );
+});
+
 test("every id starts with its type's prefix", () => {
   problems(
     "ids without their type's prefix",
@@ -138,12 +145,36 @@ test("confirm flags are true or a sentence", () => {
   }
 });
 
-test("entry links use https", () => {
+function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+test("entry, use, citation, and site links use valid HTTPS URLs", () => {
+  const urls: [label: string, url: string][] = [
+    ["site.organization.url", content.site.organization.url],
+    ["site.pubmedUrl", content.site.pubmedUrl],
+    ...catalog.all.flatMap((r): [string, string][] => [
+      ...(r.url !== undefined ? [[r.id, r.url] as [string, string]] : []),
+      ...("uses" in r && r.uses
+        ? r.uses.flatMap((u, i): [string, string][] =>
+            u.url !== undefined ? [[`${r.id}.uses[${i}]`, u.url]] : [],
+          )
+        : []),
+    ]),
+    ...content.data.citationStubs.map((stub, i): [string, string] => [
+      `citationStubs[${i}]`,
+      stub.url,
+    ]),
+  ];
   problems(
     "non-https links",
-    catalog.all
-      .filter((r) => r.url && !r.url.startsWith("https://"))
-      .map((r) => `${r.id}: ${r.url}`),
+    urls
+      .filter(([, url]) => !isHttpsUrl(url))
+      .map(([label, url]) => `${label}: ${url}`),
   );
 });
 

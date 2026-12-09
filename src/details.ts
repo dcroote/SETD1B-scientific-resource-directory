@@ -1,11 +1,11 @@
 import type { Catalog } from "./catalog.ts";
 import { USE_STATUS, type Evidence } from "./evidence.ts";
+import { html, joinHtml, type Html, type HtmlValue } from "./html.ts";
 import {
   applicationBadges,
   evidenceChip,
   accessFor,
   displayTitle,
-  esc,
   isExperimentalModel,
   isReview,
   TYPE_LABEL,
@@ -15,18 +15,24 @@ import type { Query } from "./search.ts";
 import type { Contact, Paper, Resource, Use } from "./types.ts";
 
 const relList = (items: Resource[]) =>
-  `<ul>${items.map((x) => `<li><button type="button" data-open="${x.id}"><span class="typelabel t-${x.type}">${TYPE_LABEL[x.type]}</span><span class="rt">${displayTitle(x)}</span></button></li>`).join("")}</ul>`;
-function fullAuthors(r: Paper, hl: Query["highlight"]) {
+  html`<ul>${items.map(
+    (x) =>
+      html`<li><button type="button" data-open="${x.id}"><span class="typelabel t-${x.type}">${TYPE_LABEL[x.type]}</span><span class="rt">${displayTitle(x)}</span></button></li>`,
+  )}</ul>`;
+function fullAuthors(r: Paper, hl: Query["highlight"]): HtmlValue {
   const a = r.authors;
   if (!a.length) return "No authors listed";
-  if (a.length <= 12) return a.map(hl).join(", ");
-  return `${a.slice(0, 8).map(hl).join(", ")}, … ${hl(a.at(-1) ?? "")}<details class="more"><summary>Show all ${a.length} authors</summary><p>${a.map(hl).join(", ")}</p></details>`;
+  if (a.length <= 12) return joinHtml(a.map(hl), ", ");
+  return html`${joinHtml(a.slice(0, 8).map(hl), ", ")}, … ${hl(a.at(-1) ?? "")}<details class="more"><summary>Show all ${a.length} authors</summary><p>${joinHtml(a.map(hl), ", ")}</p></details>`;
 }
 function contactList(cs: Contact[]) {
-  return `<span class="contacts">${cs.map(([n, e]) => `<span class="contact"><span>${esc(n)}</span> <span class="mono email">${esc(e)}</span><button type="button" class="copy" data-copy="${esc(e)}" aria-label="Copy ${esc(e)}">Copy</button></span>`).join("")}</span>`;
+  return html`<span class="contacts">${cs.map(
+    ([n, e]) =>
+      html`<span class="contact"><span>${n}</span> <span class="mono email">${e}</span><button type="button" class="copy" data-copy="${e}" aria-label="Copy ${e}">Copy</button></span>`,
+  )}</span>`;
 }
 function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
-  const facts: [label: string, value: string | number][] = [];
+  const facts: [label: string, value: HtmlValue][] = [];
   if (r.type === "paper") {
     const lastAuthor = r.authors.at(-1);
     facts.push(
@@ -35,36 +41,36 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
         "Last author",
         r.authors.length > 1 && lastAuthor ? hl(lastAuthor) : "—",
       ],
-      ["Journal", `<i>${esc(r.jr)}</i>`],
+      ["Journal", html`<i>${r.jr}</i>`],
       ["Year", r.year],
       [
         r.pmid === null ? "DOI" : "PMID",
-        `<span class="mono">${esc(r.pmid ?? r.doi)}</span>`,
+        html`<span class="mono">${r.pmid ?? r.doi}</span>`,
       ],
-      ["Study type", esc(r.kind || catalog.taxonomy.paperGroups[r.group].name)],
+      ["Study type", r.kind || catalog.taxonomy.paperGroups[r.group].name],
     );
     if (r.nrep) facts.push(["Individuals reported", hl(r.nrep)]);
-    if (r.inst) facts.push(["Institution", esc(r.inst)]);
+    if (r.inst) facts.push(["Institution", r.inst]);
     if (r.contacts)
       facts.push(["Corresponding author", contactList(r.contacts)]);
     if (r.variants)
       facts.push([
         "Variants as published",
-        `<ul class="vlist">${r.variants.map((v) => `<li>${hl(v)}</li>`).join("")}</ul>`,
+        html`<ul class="vlist">${r.variants.map((v) => html`<li>${hl(v)}</li>`)}</ul>`,
       ]);
     if (r.data) facts.push(["Data availability", hl(r.data)]);
     if (r.notes) facts.push(["Notes", hl(r.notes)]);
-    if (r.citedBy) facts.push(["Found via", "Cited in " + esc(r.citedBy)]);
+    if (r.citedBy) facts.push(["Found via", `Cited in ${r.citedBy}`]);
     if (r.lang) facts.push(["Language", r.lang]);
     if (r.alias)
       facts.push([
         "Indexed as",
-        `<span class="mono">${r.alias}</span> (older gene name)`,
+        html`<span class="mono">${r.alias}</span> (older gene name)`,
       ]);
     if (r.species.length)
       facts.push([
         isReview(r) ? "Species covered" : "Species studied",
-        r.species.map(esc).join(", "),
+        r.species.join(", "),
       ]);
     facts.push([
       "Curation",
@@ -75,38 +81,41 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
           : "Title and abstract only",
     ]);
   } else if (isExperimentalModel(r)) {
-    facts.push(["What it is", esc(r.what)]);
+    facts.push(["What it is", r.what]);
     if (r.refs.length) {
       const authors = r.refs
         .flatMap((id) => catalog.citation(id).authors.slice(-1))
         .filter(Boolean);
-      facts.push(["Senior authors", [...new Set(authors)].map(hl).join(", ")]);
+      facts.push([
+        "Senior authors",
+        joinHtml([...new Set(authors)].map(hl), ", "),
+      ]);
     }
     if (r.access === "repository")
-      facts.push(["Allele", `<span class="mono">${esc(r.plain)}</span>`]);
-    if (r.holder) facts.push(["Held by", esc(r.holder)]);
+      facts.push(["Allele", html`<span class="mono">${r.plain}</span>`]);
+    if (r.holder) facts.push(["Held by", r.holder]);
     if (r.note) facts.push(["Notes", hl(r.note)]);
   } else if (r.type === "antibody") {
     facts.push(
-      ["Catalog no.", `<span class="mono">${esc(r.name)}</span>`],
-      ["Brand", esc(r.brand)],
-      ["Host", esc(r.host)],
+      ["Catalog no.", html`<span class="mono">${r.name}</span>`],
+      ["Brand", r.brand],
+      ["Host", r.host],
       [
         "Applications",
-        esc(r.apps) + ' <span class="muted">(listed by vendor)</span>',
+        html`${r.apps} <span class="muted">(listed by vendor)</span>`,
       ],
-      ["Reacts with", esc(r.react)],
+      ["Reacts with", r.react],
     );
     if (r.rrid)
       facts.push([
         "RRID",
-        `<a class="mono" href="https://www.antibodyregistry.org/${encodeURIComponent(r.rrid)}" target="_blank" rel="noopener">RRID:${esc(r.rrid)}</a>`,
+        html`<a class="mono" href="https://www.antibodyregistry.org/${encodeURIComponent(r.rrid)}" target="_blank" rel="noopener">RRID:${r.rrid}</a>`,
       ]);
-    if (r.target) facts.push(["Target", esc(r.target)]);
-    if (r.usedIn) facts.push(["Used in", esc(r.usedIn)]);
+    if (r.target) facts.push(["Target", r.target]);
+    if (r.usedIn) facts.push(["Used in", r.usedIn]);
   } else if (r.type !== "gap") {
     facts.push(["What it is", hl(r.what)]);
-    if (r.where) facts.push(["Where", esc(r.where)]);
+    if (r.where) facts.push(["Where", r.where]);
     if (r.type === "patient" && r.contacts)
       facts.push(["Contact", contactList(r.contacts)]);
     if (r.note) facts.push(["Notes", hl(r.note)]);
@@ -114,19 +123,20 @@ function detailFacts(r: Resource, catalog: Catalog, hl: Query["highlight"]) {
   if ("links" in r && r.links?.length)
     facts.push([
       "Sources and files",
-      `<ul class="vlist">${r.links
-        .map(
-          ({ label, url }) =>
-            `<li><a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a></li>`,
-        )
-        .join("")}</ul>`,
+      html`<ul class="vlist">${r.links.map(
+        ({ label, url }) =>
+          html`<li><a href="${url}" target="_blank" rel="noopener">${label}</a></li>`,
+      )}</ul>`,
     ]);
   if (r.areas.length)
     facts.push([
       "Research area",
-      r.areas
-        .map((a) => `<span class="chip">${catalog.area(a).short}</span>`)
-        .join(" "),
+      joinHtml(
+        r.areas.map(
+          (a) => html`<span class="chip">${catalog.area(a).short}</span>`,
+        ),
+        " ",
+      ),
     ]);
   return facts;
 }
@@ -135,59 +145,76 @@ function accessHtml(r: Resource, catalog: Catalog) {
   const confirm = isExperimentalModel(r) ? r.confirm : undefined;
   const caveat = isExperimentalModel(r) ? r.caveat : undefined;
   if (r.type === "gap")
-    return `<div class="gapnote"><strong>Open need.</strong> ${esc(r.what)}</div>${r.url ? `<a class="btn" href="${r.url}" target="_blank" rel="noopener">${esc(r.urlLabel || "See the empty search")}</a>` : ""}`;
+    return html`<div class="gapnote"><strong>Open need.</strong> ${r.what}</div>${
+      r.url
+        ? html`<a class="btn" href="${r.url}" target="_blank" rel="noopener">${r.urlLabel || "See the empty search"}</a>`
+        : ""
+    }`;
   else if (r.type === "patient" && r.contacts)
-    return `<div class="getit"><span class="eyebrow">How to reach them</span>${contactList(r.contacts)}<a class="btn" href="${r.url}" target="_blank" rel="noopener">Read the source</a></div>`;
+    return html`<div class="getit"><span class="eyebrow">How to reach them</span>${contactList(r.contacts)}<a class="btn" href="${r.url}" target="_blank" rel="noopener">Read the source</a></div>`;
   else if (r.type === "paper" && !r.pmid)
-    return `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Not indexed in PubMed. Open it by DOI.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open by DOI</a></div>`;
+    return html`<div class="getit"><span class="eyebrow">Read it</span><span class="how">Not indexed in PubMed. Open it by DOI.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open by DOI</a></div>`;
   else if (r.type === "paper")
-    return `<div class="getit"><span class="eyebrow">Read it</span><span class="how">Abstract on PubMed; full-text access depends on the journal.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open on PubMed</a></div>`;
+    return html`<div class="getit"><span class="eyebrow">Read it</span><span class="how">Abstract on PubMed; full-text access depends on the journal.</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Open on PubMed</a></div>`;
   else if (r.access === "authors")
-    return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Contact the corresponding author of:</span>${r.refs
+    return html`<div class="getit"><span class="eyebrow">How to get it</span><span class="how">Contact the corresponding author of:</span>${r.refs
       .map(catalog.citation)
       .map(
         (p) =>
-          `<a href="${p.url}" target="_blank" rel="noopener">${esc(p.au)} ${p.year}, <i>${esc(p.jr)}</i></a>`,
-      )
-      .join(
-        "",
-      )}${confirm ? `<span class="note-sm">${esc(confirm === true ? "Model type still to be confirmed from the paper’s methods." : confirm)}</span>` : ""}${caveat ? `<span class="note-sm">${esc(caveat)}</span>` : ""}</div>`;
+          html`<a href="${p.url}" target="_blank" rel="noopener">${p.au} ${p.year}, <i>${p.jr}</i></a>`,
+      )}${
+      confirm
+        ? html`<span class="note-sm">${confirm === true ? "Model type still to be confirmed from the paper’s methods." : confirm}</span>`
+        : ""
+    }${caveat ? html`<span class="note-sm">${caveat}</span>` : ""}</div>`;
   else
-    return `<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${access ? access.name + ": " : ""}${esc(r.where || "")}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${esc(r.where || "source")}</a></div>`;
+    return html`<div class="getit"><span class="eyebrow">How to get it</span><span class="how">${access ? `${access.name}: ` : ""}${r.where || ""}</span><a class="btn" href="${r.url}" target="_blank" rel="noopener">Go to ${r.where || "source"}</a></div>`;
 }
 
 function useRow(u: Use) {
   const url = u.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${u.pmid}/` : u.url;
   const publication = url
-    ? `<a href="${url}" target="_blank" rel="noopener">${esc(u.au)} ${u.year || ""}</a>`
-    : esc(u.au);
+    ? html`<a href="${url}" target="_blank" rel="noopener">${u.au} ${u.year || ""}</a>`
+    : u.au;
   const status = USE_STATUS[u.status];
-  const usage = [
-    esc(u.app),
-    u.sample && `<span class="src">${esc(u.sample)}</span>`,
-    u.note && `<span class="src">${esc(u.note)}</span>`,
-  ]
-    .filter(Boolean)
-    .join("<br>");
-  return `<tr>
-    <td>${publication}<br><i>${esc(u.jr)}</i><br><span class="st ${status.cls}">${status.label}</span></td>
+  const usage = joinHtml(
+    [
+      u.app,
+      u.sample ? html`<span class="src">${u.sample}</span>` : "",
+      u.note ? html`<span class="src">${u.note}</span>` : "",
+    ],
+    html`<br>`,
+  );
+  return html`<tr>
+    <td>${publication}<br><i>${u.jr}</i><br><span class="st ${status.cls}">${status.label}</span></td>
     <td>${usage}</td>
-    <td>${u.lab ? esc(u.lab) + "<br>" : ""}<span class="src">${esc(u.src)}</span></td>
+    <td>${u.lab ? html`${u.lab}<br>` : ""}<span class="src">${u.src}</span></td>
   </tr>`;
 }
 
 function evidenceHtml(r: Resource, e: Evidence | null) {
-  if (!e) return "";
+  if (!e) return html``;
   const antibody = r.type === "antibody" ? r : undefined;
-  const rows = e.uses.map(useRow).join("");
-  const counts = [
-    antibody?.vendorCites
-      ? `Vendor lists <strong>${antibody.vendorCites}</strong> publications`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return `<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e)}${applicationBadges(e)}</div><p>${esc(e.explanation)}</p>${counts ? `<p class="src muted">${counts}</p>` : ""}${rows ? `<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}${antibody?.usesNote ? `<p class="src muted">${esc(antibody.usesNote)}</p>` : ""}${r.type === "antibody" && (r.apps || r.vendorVal) ? `<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? "Tested applications: " + esc(r.apps) + ". " : ""}${r.vendorVal ? esc(r.vendorVal) : ""}</div>` : ""}</section>`;
+  const rows = e.uses.map(useRow);
+  const counts = joinHtml(
+    [
+      antibody?.vendorCites
+        ? html`Vendor lists <strong>${antibody.vendorCites}</strong> publications`
+        : "",
+    ],
+    " · ",
+  );
+  return html`<section class="evidence" aria-labelledby="ev-h"><h3 id="ev-h">Evidence of use</h3><div>${evidenceChip(e)}${applicationBadges(e)}</div><p>${e.explanation}</p>${
+    counts.markup ? html`<p class="src muted">${counts}</p>` : ""
+  }${
+    rows.length
+      ? html`<div class="scroll-x"><table class="uses"><thead><tr><th scope="col">Publication · status</th><th scope="col">Used for</th><th scope="col">Lab · source</th></tr></thead><tbody>${rows}</tbody></table></div>`
+      : ""
+  }${antibody?.usesNote ? html`<p class="src muted">${antibody.usesNote}</p>` : ""}${
+    r.type === "antibody" && (r.apps || r.vendorVal)
+      ? html`<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> ${r.apps ? `Tested applications: ${r.apps}. ` : ""}${r.vendorVal ?? ""}</div>`
+      : ""
+  }</section>`;
 }
 
 export function detailHtml(
@@ -195,12 +222,12 @@ export function detailHtml(
   catalog: Catalog,
   query: Query,
   picked: boolean,
-) {
+): Html {
   const facts = detailFacts(r, catalog, query.highlight);
   const rel = catalog.relatedTo(r);
-  return `<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, r.evidence)}
-    <dl class="facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+  return html`<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, r.evidence)}
+    <dl class="facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
     <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
-    ${rel.linked.length ? `<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}
-    ${rel.same.length ? `<div class="related"><h3>Other resources in this area</h3>${relList(rel.same)}</div>` : ""}`;
+    ${rel.linked.length ? html`<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}
+    ${rel.same.length ? html`<div class="related"><h3>Other resources in this area</h3>${relList(rel.same)}</div>` : ""}`;
 }
