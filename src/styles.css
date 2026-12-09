@@ -514,7 +514,8 @@ noscript p {
   font-size: 14px;
 }
 
-.facet-toggle {
+.facet-toggle,
+.mobilesort {
   display: none;
 }
 
@@ -1570,6 +1571,16 @@ table.cmp {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    padding: 6px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .mobilesort {
+    display: inline-block;
     border: 1px solid var(--line);
     background: var(--surface);
     padding: 6px 10px;

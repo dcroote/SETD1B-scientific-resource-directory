@@ -107,6 +107,9 @@ function rowIds(document: Document) {
   );
 }
 
+const facetOption = (document: Document, key: string, value: string) =>
+  element(document, `input[data-key="${key}"][value="${value}"]`, "input");
+
 test("the built page renders every catalog entry and announces the row count", (t) => {
   const { document, catalog } = openDirectory(t);
   const ids = rowIds(document);
@@ -254,8 +257,12 @@ test("a dataset opens its primary resource and lists its supporting files", (t) 
 test("a newly curated dataset participates in the All and Datasets species filters", (t) => {
   const id = "d-test-species";
   const species = "FixtureSpecies";
-  const optionId = "f-sp-" + species;
-  assert.equal(openDirectory(t).document.getElementById(optionId), null);
+  assert.equal(
+    openDirectory(t).document.querySelector(
+      `input[data-key="sp"][value="${species}"]`,
+    ),
+    null,
+  );
   const { document } = openWithEntry(t, (data) =>
     data.datasets.push({
       what: "Dataset fixture",
@@ -269,7 +276,7 @@ test("a newly curated dataset participates in the All and Datasets species filte
       access: "open",
     }),
   );
-  const option = () => element(document, "#" + optionId, "input");
+  const option = () => facetOption(document, "sp", species);
   assert.equal(element(document, "#fs-sp").hidden, false);
   option().click();
   assert.deepEqual(rowIds(document), [id]);
@@ -320,7 +327,7 @@ test("each resource appears on the tab for its catalog type", (t) => {
 test("a tab card predicts its row count when switching clears a filter", (t) => {
   const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
-  element(document, "#f-rtype-antibody", "input").click();
+  facetOption(document, "rtype", "antibody").click();
   assert.equal(rowIds(document).length, catalog.antibodies.length);
 
   const papers = element(document, "#tab-paper");
@@ -334,13 +341,13 @@ test("a tab card predicts its row count when switching clears a filter", (t) => 
 test("switching tabs keeps a shared species filter and drops only the reagent filter", (t) => {
   const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
-  element(document, "#f-rtype-antibody", "input").click();
-  element(document, "#f-sp-Mouse", "input").click();
+  facetOption(document, "rtype", "antibody").click();
+  facetOption(document, "sp", "Mouse").click();
 
   const papers = element(document, "#tab-paper");
   const advertised = Number(element(papers, ".n").textContent);
   papers.click();
-  assert.equal(element(document, "#f-sp-Mouse", "input").checked, true);
+  assert.equal(facetOption(document, "sp", "Mouse").checked, true);
   const expected = Array.from(catalog.papers)
     .filter((paper) => paper.species.includes("Mouse"))
     .map((paper) => paper.id);
@@ -349,25 +356,24 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
   assert.equal(advertised, expected.length);
 
   element(document, "#tab-reagents").click();
-  assert.equal(element(document, "#f-rtype-antibody", "input").checked, false);
+  assert.equal(facetOption(document, "rtype", "antibody").checked, false);
 });
 
 test("facet options count other filters and combine selections within their own group", (t) => {
   const { document, catalog } = openWithEntry(t, addFilterFixtures);
   element(document, "#tab-reagents").click();
-  element(document, "#f-sp-Human", "input").click();
-  element(document, "#f-rtype-antibody", "input").click();
+  facetOption(document, "sp", "Human").click();
+  facetOption(document, "rtype", "antibody").click();
 
-  const optionId = `f-rtype-${reagentClass}`;
   const humanOfClass = catalog.reagents.filter(
     (r) => r.rclass === reagentClass && r.species.includes("Human"),
   );
   assert.ok(humanOfClass.some((r) => r.id === "rg-fixture-human"));
-  assert.equal(
-    Number(element(document, `label[for="${optionId}"] .n`).textContent),
-    humanOfClass.length,
-  );
-  element(document, "#" + optionId, "input").click();
+  const option = facetOption(document, "rtype", reagentClass);
+  const label = option.closest("label");
+  assert.ok(label);
+  assert.equal(Number(element(label, ".n").textContent), humanOfClass.length);
+  option.click();
   const expected = [
     ...catalog.antibodies.filter((r) => r.species.includes("Human")),
     ...humanOfClass,
@@ -398,7 +404,7 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
   assert.ok(expected.includes(paper.id));
   assert.ok(expected.length < catalog.papers.length);
   element(document, "#tab-reagents").click();
-  element(document, "#f-rtype-antibody", "input").click();
+  facetOption(document, "rtype", "antibody").click();
   assert.equal(
     Number(element(document, "#tab-paper .n").textContent),
     expected.length,
