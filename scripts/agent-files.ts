@@ -108,6 +108,14 @@ const mdUrl = (url: string) =>
     (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
   );
 
+function accessFact(r: ExportedRecord): string | undefined {
+  if (r.type === "paper" || r.type === "gap" || !r.howToGet) return undefined;
+  const where = r.where.trim();
+  return where && where.toLowerCase() !== r.howToGet.toLowerCase()
+    ? `${r.howToGet} (${where})`
+    : r.howToGet;
+}
+
 function llmsLine(r: ExportedRecord) {
   const facts = [
     r.type === "paper"
@@ -115,9 +123,7 @@ function llmsLine(r: ExportedRecord) {
       : [r.kindLabel, r.year].filter(Boolean).join(", "),
     r.species.join(", "),
     r.evidence && `Evidence: ${r.evidence.label}`,
-    r.type !== "paper" &&
-      r.howToGet &&
-      `${r.howToGet}${"where" in r ? ` (${r.where})` : ""}`,
+    accessFact(r),
   ]
     .filter(Boolean)
     .map((fact) => md(String(fact)));
