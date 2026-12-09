@@ -1,4 +1,5 @@
 import type { Catalog } from "./catalog.ts";
+import { eligibleUses } from "./evidence.ts";
 import { html, type Html, type HtmlValue } from "./html.ts";
 import { titleOf } from "./presentation.ts";
 import type { Resource } from "./types.ts";
@@ -10,9 +11,20 @@ export function searchText(r: Resource, catalog: Catalog) {
     r.year,
     ...r.areas.map((id) => catalog.area(id).name),
     ...r.refs.flatMap((id) => catalog.citation(id).authors),
+    ...eligibleUses(r).flatMap((use) => [
+      use.au,
+      use.lab,
+      use.app,
+      use.sample,
+      use.pmid,
+      use.doi,
+    ]),
   ];
   if ("what" in r) fields.push(r.what);
   if ("where" in r) fields.push(r.where, r.note);
+  if ("links" in r && r.links)
+    fields.push(...r.links.map((link) => link.label));
+  if ("contacts" in r && r.contacts) fields.push(...r.contacts.flat());
   switch (r.type) {
     case "paper":
       fields.push(
@@ -27,27 +39,33 @@ export function searchText(r: Resource, catalog: Catalog) {
         r.pmid,
         r.kind,
         r.alias,
+        r.lang,
+        r.milestone,
         ...(r.variants ?? []),
         ...r.authors,
-        ...(r.contacts ?? []).flat(),
       );
       break;
     case "cell-line":
     case "organism":
-      fields.push(r.plain, r.holder);
+      fields.push(
+        r.plain,
+        r.holder,
+        r.caveat,
+        typeof r.confirm === "string" ? r.confirm : undefined,
+      );
       break;
     case "antibody":
       fields.push(
         r.target,
         r.usedIn,
         r.brand,
+        r.host,
         r.apps,
         r.react,
+        r.vendorVal,
+        r.usesNote,
         r.rrid && `RRID:${r.rrid}`,
       );
-      break;
-    case "patient":
-      fields.push(...(r.contacts ?? []).flat());
       break;
   }
   return fields.filter(Boolean).join(" ").toLowerCase();
@@ -55,14 +73,17 @@ export function searchText(r: Resource, catalog: Catalog) {
 
 export function createQuery(input: string) {
   const text = input.trim();
-  const words = text.split(/\s+/).filter(Boolean);
-  const terms = words.map((word) => word.toLowerCase());
-  const visibleTerms = terms.filter((term) => term.length > 1);
-  const escapedTerms = words
-    .filter((word) => word.length > 1)
-    .map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const pattern = escapedTerms.length
-    ? new RegExp(escapedTerms.join("|"), "gi")
+  const terms = [...new Set(text.toLowerCase().split(/\s+/).filter(Boolean))];
+  const visibleTerms = terms
+    .filter((term) => term.length > 1)
+    .sort((a, b) => b.length - a.length);
+  const pattern = visibleTerms.length
+    ? new RegExp(
+        visibleTerms
+          .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+          .join("|"),
+        "gi",
+      )
     : undefined;
   return {
     text,

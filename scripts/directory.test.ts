@@ -375,13 +375,10 @@ test("facet options count other filters and combine selections within their own 
   assert.deepEqual(rowIds(document).sort(), expected.map((r) => r.id).sort());
 });
 
-test("keyboard tab navigation retains the search when a filter is cleared", async (t) => {
-  const { document, catalog } = openWithEntry(t, addFilterFixtures);
+async function runSearch(document: Document, value: string) {
   const window = document.defaultView;
-  const query = element(document, "#q", "input");
-  const paper = catalog.papers.find((r) => r.id === "p-fixture-mouse");
-  assert.ok(paper?.pmid);
   assert.ok(window);
+  const query = element(document, "#q", "input");
   const searched = new Promise<void>((resolve) => {
     const observer = new window.MutationObserver(() => {
       observer.disconnect();
@@ -389,9 +386,19 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
     });
     observer.observe(element(document, "#rows"), { childList: true });
   });
-  query.value = String(paper.pmid);
+  query.value = value;
   query.dispatchEvent(new window.Event("input", { bubbles: true }));
   await searched;
+}
+
+test("keyboard tab navigation retains the search when a filter is cleared", async (t) => {
+  const { document, catalog } = openWithEntry(t, addFilterFixtures);
+  const window = document.defaultView;
+  const query = element(document, "#q", "input");
+  const paper = catalog.papers.find((r) => r.id === "p-fixture-mouse");
+  assert.ok(paper?.pmid);
+  assert.ok(window);
+  await runSearch(document, String(paper.pmid));
 
   element(document, "#tab-paper").click();
   const expected = rowIds(document);
@@ -572,4 +579,73 @@ test("an antibody's RRID links to its Antibody Registry record", (t) => {
   const link = element(document, '#drawer a[href*="antibodyregistry"]', "a");
   assert.equal(link.href, "https://www.antibodyregistry.org/AB_0000000");
   assert.equal(link.textContent, "RRID:AB_0000000");
+});
+
+test("search highlights matches across antibody, model, paper and gap rows without unescaped markup", async (t) => {
+  const { document } = openWithEntry(t, (data) => {
+    data.antibodies.push(
+      {
+        ...fixtureAntibody("a-fixture-hl-target"),
+        name: "Luminary-01",
+        brand: "Luminary Bio",
+        target: "LuminaryMark",
+        apps: "WB LuminaryAssay",
+        usedIn: "Luminary cohort",
+      },
+      {
+        ...fixtureAntibody("a-fixture-hl-host", "Human, LuminaryMouse"),
+        host: "Luminary & <goat>",
+      },
+    );
+    data.cellLines.push({
+      ...fixtureCellLine("c-fixture-hl", "<i>Fixture</i> line"),
+      what: "Luminary cortical organoid",
+      refs: [99000911],
+    });
+    data.papers.push({
+      ...fixturePaper("p-fixture-hl", 99000911),
+      authors: ["Fixture A", "Luminary B"],
+      lang: "LuminaryLang",
+    });
+    data.gaps.push({
+      type: "gap",
+      id: "g-fixture-hl",
+      name: "Fixture gap",
+      what: "Missing Luminary baseline",
+      areas: [area],
+    });
+  });
+
+  await runSearch(document, "luminary");
+
+  const cellHtml = (id: string, selector: string) => {
+    const tr = element(document, `#rows [data-open="${id}"]`).closest("tr");
+    assert.ok(tr);
+    return element(tr, selector).innerHTML;
+  };
+
+  assert.equal(
+    cellHtml("a-fixture-hl-target", ".ttl"),
+    '<mark>Luminary</mark> Bio anti-<mark>Luminary</mark>Mark <span class="mono"><mark>Luminary</mark>-01</span>',
+  );
+  const targetMeta = cellHtml("a-fixture-hl-target", ".meta");
+  assert.ok(targetMeta.includes("vendor-listed WB <mark>Luminary</mark>Assay"));
+  assert.ok(targetMeta.includes("used in <mark>Luminary</mark> cohort"));
+
+  const hostMeta = cellHtml("a-fixture-hl-host", ".meta");
+  assert.ok(hostMeta.includes("<mark>Luminary</mark> &amp; &lt;goat&gt;"));
+  assert.ok(hostMeta.includes("reacts with Human, <mark>Luminary</mark>Mouse"));
+  assert.ok(!hostMeta.includes("<goat>"));
+
+  assert.equal(
+    cellHtml("c-fixture-hl", ".meta"),
+    "<mark>Luminary</mark> cortical organoid · described in Fixture 2026 · author match: <mark>Luminary</mark> B",
+  );
+  assert.ok(
+    cellHtml("p-fixture-hl", ".meta").includes("in <mark>Luminary</mark>Lang"),
+  );
+  assert.equal(
+    cellHtml("g-fixture-hl", ".meta"),
+    "Missing <mark>Luminary</mark> baseline",
+  );
 });
