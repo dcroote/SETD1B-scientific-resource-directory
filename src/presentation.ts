@@ -6,21 +6,13 @@ import type {
   ToolKind,
 } from "./types.ts";
 import type { Evidence } from "./evidence.ts";
+import { html, raw, type Html } from "./html.ts";
 
 export type DirectoryRow = Resource & {
   evidence: Evidence | null;
   searchText: string;
 };
 
-const escapes: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-export const esc = (s: string | number) =>
-  String(s).replace(/[&<>"']/g, (c) => escapes[c] ?? c);
 // Markup to plain text. Like HTML, only a "<" followed by a letter opens a tag, so text such
 // as "ages < 5 or > 10" is kept. A superscript stays apart from the text before it, so an
 // allele written Gene<sup>tm1</sup> reads "Gene tm1".
@@ -62,9 +54,9 @@ export const kindLabel = (r: Resource) =>
       ? TOOL_KIND[r.kind]
       : undefined;
 // The type as the page labels it, followed by the record's kind.
-export function typeLabel(r: Resource) {
+export function typeLabel(r: Resource): Html {
   const kind = kindLabel(r);
-  return TYPE_LABEL[r.type] + (kind ? " · " + esc(kind) : "");
+  return html`${TYPE_LABEL[r.type]}${kind ? ` · ${kind}` : ""}`;
 }
 export const ACCESS = [
   {
@@ -117,22 +109,28 @@ export const isExperimentalModel = (
   r: Resource,
 ): r is Extract<Resource, { type: ExperimentalModel["type"] }> =>
   r.type === "cell-line" || r.type === "organism";
-export const displayTitle = (r: Resource) =>
-  isExperimentalModel(r) ? r.name : esc(titleOf(r));
+export const displayTitle = (r: Resource): Html =>
+  isExperimentalModel(r) ? raw(r.name) : html`${titleOf(r)}`;
 export const isReagent = (r: Resource) =>
   r.type === "antibody" || r.type === "reagent";
 export const isReview = (r: Resource) =>
   r.type === "paper" && r.kind === "Review";
-export function shortCitation({ au, year }: Publication) {
-  return esc(au.split(" ", 1)[0] ?? au) + " " + year;
+export function shortCitation({ au, year }: Publication): Html {
+  return html`${au.split(" ", 1)[0] ?? au} ${year}`;
 }
 
-export function evidenceChip(e: Evidence) {
-  return `<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${esc(e.label)}</span></span>`;
+export function evidenceChip(e: Evidence): Html {
+  return html`<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${e.label}</span></span>`;
 }
-export function applicationBadges(e: Evidence) {
+export function applicationBadges(e: Evidence): Html {
   const published = e.applications.filter((a) => a.level === "published");
   const reported = e.applications.filter((a) => a.level === "reported");
-  if (!published.length && !reported.length) return "";
-  return `<span class="apps">${published.map(({ app }) => `<span class="app ok" title="Published use in a paper: ${app}">${app}</span>`).join("")}${reported.map(({ app }) => `<span class="app" title="Reported, not verified: ${app}">${app}</span>`).join("")}</span>`;
+  if (!published.length && !reported.length) return html``;
+  return html`<span class="apps">${published.map(
+    ({ app }) =>
+      html`<span class="app ok" title="Published use in a paper: ${app}">${app}</span>`,
+  )}${reported.map(
+    ({ app }) =>
+      html`<span class="app" title="Reported, not verified: ${app}">${app}</span>`,
+  )}</span>`;
 }

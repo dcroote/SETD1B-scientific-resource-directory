@@ -42,6 +42,13 @@ test("every entry has a unique id", () => {
   );
 });
 
+test("every entry id uses only ASCII letters, digits, and hyphens", () => {
+  problems(
+    "ids with unsafe characters",
+    catalog.all.filter((r) => !/^[A-Za-z0-9-]+$/.test(r.id)).map((r) => r.id),
+  );
+});
+
 test("every id starts with its type's prefix", () => {
   problems(
     "ids without their type's prefix",
@@ -138,12 +145,38 @@ test("confirm flags are true or a sentence", () => {
   }
 });
 
-test("entry links use https", () => {
+function isHttpsUrl(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+test("entry, supporting, use, citation, and site links use valid HTTPS URLs", () => {
+  const urls: [label: string, url: string][] = [
+    ["site.organization.url", content.site.organization.url],
+    ["site.pubmedUrl", content.site.pubmedUrl],
+  ];
+  for (const r of catalog.all) {
+    if (r.url !== undefined) urls.push([r.id, r.url]);
+    if ("links" in r && r.links) {
+      for (const [i, link] of r.links.entries())
+        urls.push([`${r.id}.links[${i}]`, link.url]);
+    }
+    if ("uses" in r && r.uses) {
+      for (const [i, use] of r.uses.entries()) {
+        if (use.url !== undefined) urls.push([`${r.id}.uses[${i}]`, use.url]);
+      }
+    }
+  }
+  for (const [i, stub] of content.data.citationStubs.entries())
+    urls.push([`citationStubs[${i}]`, stub.url]);
   problems(
     "non-https links",
-    catalog.all
-      .filter((r) => r.url && !r.url.startsWith("https://"))
-      .map((r) => `${r.id}: ${r.url}`),
+    urls
+      .filter(([, url]) => !isHttpsUrl(url))
+      .map(([label, url]) => `${label}: ${url}`),
   );
 });
 
@@ -175,12 +208,11 @@ test("antibodies link to their own pages", () => {
   );
 });
 
-test("supporting links have labels and HTTPS destinations", () => {
+test("supporting links have labels", () => {
   for (const entry of catalog.all) {
     if (!("links" in entry)) continue;
-    for (const { label, url } of entry.links ?? []) {
+    for (const { label } of entry.links ?? []) {
       assert.ok(label.trim(), entry.id);
-      assert.equal(new URL(url).protocol, "https:", entry.id);
     }
   }
 });

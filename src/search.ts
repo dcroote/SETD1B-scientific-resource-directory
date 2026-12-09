@@ -1,5 +1,6 @@
 import type { Catalog } from "./catalog.ts";
-import { esc, titleOf } from "./presentation.ts";
+import { html, type Html, type HtmlValue } from "./html.ts";
+import { titleOf } from "./presentation.ts";
 import type { Resource } from "./types.ts";
 
 export function searchText(r: Resource, catalog: Catalog) {
@@ -68,19 +69,19 @@ export function createQuery(input: string) {
     matches: (indexed: string) => terms.every((term) => indexed.includes(term)),
     matchesName: (name: string) =>
       visibleTerms.some((term) => name.toLowerCase().includes(term)),
-    highlight: (value: string) => {
-      if (!pattern) return esc(value);
-      let html = "",
-        offset = 0;
+    highlight: (value: string): Html => {
+      if (!pattern) return html`${value}`;
+      const parts: HtmlValue[] = [];
+      let offset = 0;
       for (const match of value.matchAll(pattern)) {
-        html +=
-          esc(value.slice(offset, match.index)) +
-          "<mark>" +
-          esc(match[0]) +
-          "</mark>";
+        parts.push(
+          value.slice(offset, match.index),
+          html`<mark>${match[0]}</mark>`,
+        );
         offset = match.index + match[0].length;
       }
-      return html + esc(value.slice(offset));
+      parts.push(value.slice(offset));
+      return html`${parts}`;
     },
   };
 }

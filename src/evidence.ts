@@ -116,6 +116,12 @@ function strength(
   };
 }
 
+export function eligibleUses(r: Resource): Use[] {
+  return "uses" in r && r.uses
+    ? r.uses.filter((use) => use.status !== "excluded")
+    : [];
+}
+
 export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   if (
     r.type !== "cell-line" &&
@@ -127,7 +133,7 @@ export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   const uses = [...(r.uses ?? [])].sort(
     (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,
   );
-  const eligible = uses.filter((use) => use.status !== "excluded");
+  const eligible = eligibleUses(r);
   const verified = eligible.filter((use) => use.status === "verified");
   const labs = [
     ...new Set(verified.flatMap((use) => (use.lab ? [use.lab] : []))),
