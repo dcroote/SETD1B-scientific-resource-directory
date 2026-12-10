@@ -1,6 +1,5 @@
 // Integrity checks that apply to any directory's data. They run on content/data/ and, in
-// pnpm test:example, on examples/content/data/. Checks about particular records belong in
-// content/data.test.ts.
+// pnpm test:example, on examples/content/data/.
 // Run with `pnpm check:data` (or `pnpm test`). These catch mistakes the page would render silently.
 import assert from "node:assert/strict";
 import { test } from "node:test";

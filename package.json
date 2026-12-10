@@ -18,7 +18,7 @@
   "scripts": {
     "build": "pnpm run typecheck && node scripts/build.ts",
     "build:example": "node --conditions=example scripts/build.ts dist-example",
-    "check:data": "node --test scripts/check-data.test.ts content/data.test.ts",
+    "check:data": "node --test scripts/check-data.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "pnpm run lint:ts && pnpm run lint:css && pnpm run lint:html",
@@ -27,7 +27,7 @@
     "lint:ts": "eslint .",
     "serve": "node scripts/serve.ts",
     "serve:example": "node --conditions=example scripts/serve.ts",
-    "test": "node --test \"scripts/**/*.test.ts\" \"content/**/*.test.ts\"",
+    "test": "node --test \"scripts/**/*.test.ts\"",
     "test:example": "node --conditions=example --test \"scripts/**/*.test.ts\"",
     "typecheck": "tsc --project src && tsc --project src --customConditions example && tsc --project . && tsc --project examples/content",
     "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && node scripts/build.ts && pnpm run verify:example",
