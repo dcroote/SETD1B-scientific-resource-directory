@@ -4,11 +4,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
+import { ACCESS } from "../src/presentation.ts";
 import type { DirectoryData } from "../src/types.ts";
 import { DATA_FILE, LLMS_FILE, agentFiles, dataJson } from "./agent-files.ts";
 import { SITE_FILES, buildSite } from "./build.ts";
 import {
   fixtureAntibody,
+  fixtureCellLine,
+  fixtureDataset,
   fixtureOrganism,
   fixturePaper,
   fixtureReagent,
@@ -41,6 +44,14 @@ function published(fileSet: typeof files, id: string) {
   const record = records.find((r) => r.id === id);
   assert.ok(record, `${id} is in ${DATA_FILE}`);
   return record;
+}
+// A record's line in llms.txt.
+function llmsLineFor(fileSet: typeof files, id: string) {
+  const line = fileSet[LLMS_FILE].split("\n").find((l) =>
+    l.includes("`" + id + "`"),
+  );
+  assert.ok(line, `${id} is in ${LLMS_FILE}`);
+  return line;
 }
 
 test("data.json lists every record once, in the page's order", () => {
@@ -101,10 +112,8 @@ test("an organism's HTML name is published as plain text", () => {
 test("an antibody's RRID reads verbatim in llms.txt", () => {
   const antibody = { ...fixtureAntibody("a-fixture-rrid"), rrid: "AB_0000000" };
   const fileSet = filesWith((data) => data.antibodies.push(antibody));
-  const line = fileSet[LLMS_FILE].split("\n").find((l) =>
-    l.includes("`" + antibody.id + "`"),
-  );
-  assert.ok(line?.includes("`RRID:AB_0000000`"), line);
+  const line = llmsLineFor(fileSet, antibody.id);
+  assert.ok(line.includes("`RRID:AB_0000000`"), line);
 });
 
 test("a cited publication carries its authors, also when it is not a listed paper", () => {
@@ -152,6 +161,52 @@ test("a title with Markdown characters cannot break its llms.txt link", () => {
       "- [A \\[bracketed\\] \\*starred\\* title](https://directory.test/a%20%28b%29)",
     ),
   );
+});
+
+test("llms.txt omits redundant or empty where when it duplicates howToGet", () => {
+  const cases = ["Ask the authors", "  ask the authors  ", "   "].map(
+    (where, i) => ({
+      ...fixtureCellLine(`c-fixture-where-${i}`, `Fixture where ${i}`),
+      access: "authors" as const,
+      where,
+    }),
+  );
+  const fileSet = filesWith((data) => data.cellLines.push(...cases));
+  for (const record of cases) {
+    const line = llmsLineFor(fileSet, record.id);
+    assert.ok(line.includes("Ask the authors"), line);
+    assert.equal(line.includes("Ask the authors ("), false, line);
+  }
+});
+
+test("llms.txt keeps parenthetical where when it adds detail beyond howToGet", () => {
+  const dataset = {
+    ...fixtureDataset("d-fixture-geo"),
+    access: "open" as const,
+    where: "GEO",
+  };
+  const authorContact = {
+    ...fixtureCellLine("c-fixture-contact-where", "Fixture contact line"),
+    access: "authors" as const,
+    where: "contact@directory.test",
+  };
+  const fileSet = filesWith((data) => {
+    data.datasets.push(dataset);
+    data.cellLines.push(authorContact);
+  });
+  const datasetLine = llmsLineFor(fileSet, dataset.id);
+  const contactLine = llmsLineFor(fileSet, authorContact.id);
+  assert.ok(datasetLine.includes("Open online (GEO)"), datasetLine);
+  assert.ok(
+    contactLine.includes("Ask the authors (contact@directory.test)"),
+    contactLine,
+  );
+});
+
+test("llms.txt never repeats an access label as its own parenthetical where", () => {
+  for (const { name } of ACCESS) {
+    assert.equal(files[LLMS_FILE].includes(`${name} (${name})`), false, name);
+  }
 });
 
 test("the build publishes every site file, and the page links to the others", async () => {

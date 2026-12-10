@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { content } from "#content/index.ts";
@@ -94,13 +94,14 @@ export async function buildSite(): Promise<Record<SiteFile, string>> {
 }
 // Usage: node scripts/build.ts [output folder, default dist]
 if (import.meta.main) {
-  const out = (process.argv[2] ?? "dist").replace(/\/*$/, "/");
+  const outDir = resolve(fileURLToPath(root), process.argv[2] || "dist");
   const files = await buildSite();
-  await mkdir(new URL(out, root), { recursive: true });
+  await mkdir(outDir, { recursive: true });
   for (const [name, text] of Object.entries(files)) {
-    await writeFile(new URL(out + name, root), text);
+    const file = join(outDir, name);
+    await writeFile(file, text);
     console.log(
-      `${out}${name} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
+      `${file} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
     );
   }
 }
