@@ -1,7 +1,7 @@
 import type { Catalog } from "./catalog.ts";
 import { eligibleUses } from "./evidence.ts";
 import { html, type Html, type HtmlValue } from "./html.ts";
-import { TOOL_KIND, titleOf } from "./presentation.ts";
+import { TOOL_KIND, publicationAuthors, titleOf } from "./presentation.ts";
 import type { Resource } from "./types.ts";
 
 export function searchText(r: Resource, catalog: Catalog) {
@@ -10,10 +10,7 @@ export function searchText(r: Resource, catalog: Catalog) {
     ...r.species,
     r.year,
     ...r.areas.map((id) => catalog.area(id).name),
-    ...r.refs.flatMap((id) => {
-      const pub = catalog.citation(id);
-      return [pub.au, ...pub.authors];
-    }),
+    ...r.refs.flatMap((id) => publicationAuthors(catalog.citation(id))),
     ...eligibleUses(r).flatMap((use) => [
       use.au,
       use.lab,

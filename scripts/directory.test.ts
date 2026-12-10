@@ -505,20 +505,24 @@ test("search highlights matches across antibody, model, paper and gap rows witho
         host: "Luminary & <goat>",
       }),
     );
+    const fallbackPaper = fixturePaper("p-fixture-hl-fallback", {
+      pmid: 99000912,
+      au: "Luminary Consortium",
+      authors: [],
+    });
     data.cellLines.push(
       fixtureCellLine("c-fixture-hl", {
         name: "<i>Fixture</i> line",
         what: "Luminary cortical organoid",
         refs: [hlPaper.pmid],
       }),
-    );
-    data.papers.push(
-      hlPaper,
-      fixturePaper("p-fixture-hl-fallback", {
-        au: "Luminary Consortium",
-        authors: [],
+      fixtureCellLine("c-fixture-hl-au-fallback", {
+        name: "<i>Fallback</i> line",
+        what: "Cortical line",
+        refs: [fallbackPaper.pmid],
       }),
     );
+    data.papers.push(hlPaper, fallbackPaper);
     data.gaps.push(
       fixtureGap("g-fixture-hl", {
         name: "Fixture gap",
@@ -551,6 +555,10 @@ test("search highlights matches across antibody, model, paper and gap rows witho
   assert.equal(
     cellHtml("c-fixture-hl", ".meta"),
     "<mark>Luminary</mark> cortical organoid · described in Fixture 2026 · author match: <mark>Luminary</mark> B",
+  );
+  assert.equal(
+    cellHtml("c-fixture-hl-au-fallback", ".meta"),
+    "Cortical line · described in Luminary 2026 · author match: <mark>Luminary</mark> Consortium",
   );
   assert.ok(
     cellHtml("p-fixture-hl", ".meta").includes("in <mark>Luminary</mark>Lang"),

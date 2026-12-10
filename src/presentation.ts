@@ -175,6 +175,10 @@ export function formatFullCitation({
   return `${au} ${year}, ${jr}`;
 }
 
+export function publicationAuthors({ au, authors }: Publication): string[] {
+  return authors.includes(au) ? authors : [au, ...authors];
+}
+
 export function publicationUrl(
   pub:
     | { pmid: number; doi?: Doi; url?: string }

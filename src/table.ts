@@ -4,6 +4,7 @@ import { html, joinHtml, raw, type Html, type HtmlValue } from "./html.ts";
 import {
   accessFor,
   isExperimentalModel,
+  publicationAuthors,
   shortCitation,
   speciesNote,
   titleOf,
@@ -58,7 +59,9 @@ function authorLine(
 function refAuthorHit(r: Resource, catalog: Catalog, query: Query): HtmlValue {
   if (!query.text || !r.refs.length) return "";
   const names = [
-    ...new Set(r.refs.flatMap((id) => catalog.citation(id).authors)),
+    ...new Set(
+      r.refs.flatMap((id) => publicationAuthors(catalog.citation(id))),
+    ),
   ].filter(query.matchesName);
   return (
     names.length > 0 &&
