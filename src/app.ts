@@ -86,7 +86,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     isExperimentalModel(r)
       ? raw(r.name)
       : r.type === "antibody"
-        ? html`${r.brand} anti-${r.antigen} <span class="mono">${r.name}</span>`
+        ? html`${hl(r.brand)} anti-${hl(r.antigen)} <span class="mono">${hl(r.name)}</span>`
         : state.query.highlight(titleOf(r));
   const spNote = (r: Resource) =>
     r.type === "antibody" ? "reactivity" : isReview(r) ? "covered" : "";
@@ -198,25 +198,27 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function clearFacets() {
     for (const selected of Object.values(state.filters)) selected.clear();
   }
+  const hl = (value: string) => state.query.highlight(value);
   function authorLine(r: Paper): HtmlValue {
     const a = r.authors;
     if (!a.length) return r.au;
-    if (a.length <= 3) return state.query.highlight(a.join(", "));
+    if (a.length <= 3) return hl(a.join(", "));
     const extra = a.slice(1, -1).filter(state.query.matchesName);
-    return html`${state.query.highlight(a[0] ?? r.au)}, …, ${state.query.highlight(a.at(-1) ?? r.au)} <span class="mono">(${a.length} authors)</span>${
+    return html`${hl(a[0] ?? r.au)}, …, ${hl(a.at(-1) ?? r.au)} <span class="mono">(${a.length} authors)</span>${
       extra.length
-        ? html` · also ${joinHtml(extra.slice(0, 3).map(state.query.highlight), ", ")}`
+        ? html` · also ${joinHtml(extra.slice(0, 3).map(hl), ", ")}`
         : ""
     }`;
   }
-  function refAuthorHit(r: Resource): Html {
-    if (!state.query.text || !r.refs.length) return html``;
+  function refAuthorHit(r: Resource): HtmlValue {
+    if (!state.query.text || !r.refs.length) return "";
     const names = [
       ...new Set(r.refs.flatMap((p) => citation(p).authors)),
     ].filter(state.query.matchesName);
-    return names.length
-      ? html` · author match: ${joinHtml(names.slice(0, 3).map(state.query.highlight), ", ")}`
-      : html``;
+    return (
+      names.length > 0 &&
+      html`author match: ${joinHtml(names.slice(0, 3).map(hl), ", ")}`
+    );
   }
 
   /* ---------- facets, tabs, table ---------- */
@@ -248,35 +250,37 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }
   function metaOf(r: DirectoryRow): HtmlValue {
     if (r.type === "paper")
-      return html`${authorLine(r)} · <i>${r.jr}</i> · <span class="mono">${
-        r.pmid === null ? `DOI ${r.doi}` : `PMID ${r.pmid}`
-      }</span>${r.lang ? ` · in ${r.lang}` : ""}${
-        r.nrep ? html` · ${state.query.highlight(r.nrep)}` : ""
-      }`;
-    if (isExperimentalModel(r))
-      return html`${r.what}${
-        r.refs.length
-          ? html` · described in ${joinHtml(r.refs.map(citation).map(shortCitation), ", ")}`
-          : ""
-      }${refAuthorHit(r)}`;
-    if (r.type === "antibody")
       return joinHtml(
         [
-          r.target ? site.targetAntibodyLabel : r.host,
-          r.apps ? `vendor-listed ${r.apps}` : "",
-          r.react && !r.target ? `reacts with ${r.react}` : "",
-          r.usedIn ? `used in ${r.usedIn}` : "",
+          authorLine(r),
+          html`<i>${r.jr}</i>`,
+          html`<span class="mono">${r.pmid === null ? `DOI ${r.doi}` : `PMID ${r.pmid}`}</span>`,
+          r.lang && html`in ${hl(r.lang)}`,
+          r.nrep && hl(r.nrep),
         ],
         " · ",
       );
-    if (
-      r.type === "dataset" ||
-      r.type === "reagent" ||
-      r.type === "patient" ||
-      r.type === "tool"
-    )
-      return state.query.highlight(r.what || "");
-    return r.what || "";
+    if (isExperimentalModel(r))
+      return joinHtml(
+        [
+          hl(r.what),
+          r.refs.length > 0 &&
+            html`described in ${joinHtml(r.refs.map(citation).map(shortCitation), ", ")}`,
+          refAuthorHit(r),
+        ],
+        " · ",
+      );
+    if (r.type === "antibody")
+      return joinHtml(
+        [
+          hl(r.target ? site.targetAntibodyLabel : r.host),
+          r.apps && html`vendor-listed ${hl(r.apps)}`,
+          r.react && !r.target && html`reacts with ${hl(r.react)}`,
+          r.usedIn && html`used in ${hl(r.usedIn)}`,
+        ],
+        " · ",
+      );
+    return hl(r.what);
   }
   function accessCell(r: Resource): Html {
     const A = accessFor(r);
