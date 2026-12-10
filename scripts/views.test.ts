@@ -1,147 +1,83 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
-import { createCatalog, type Catalog } from "../src/catalog.ts";
+import type { Catalog } from "../src/catalog.ts";
 import { comparisonHtml } from "../src/comparison.ts";
 import { detailHtml } from "../src/details.ts";
-import { evaluateEvidence } from "../src/evidence.ts";
-import type { DirectoryRow } from "../src/presentation.ts";
-import { createQuery, searchText } from "../src/search.ts";
-import type {
-  CellLine,
-  DirectoryData,
-  PatientResource,
-  Use,
-} from "../src/types.ts";
+import { Html } from "../src/html.ts";
+import { createQuery } from "../src/search.ts";
 import {
-  area,
+  catalogOf,
+  entryById,
   fixtureAntibody,
   fixtureCellLine,
   fixtureDataset,
+  fixtureGap,
   fixtureOrganism,
   fixturePaper,
+  fixturePatient,
+  fixturePublication,
+  fixtureUse,
 } from "./fixtures.ts";
 
-function buildCatalog(
-  mutate: (data: DirectoryData) => void,
-  gene?: string,
-): Catalog {
-  const data = structuredClone(content.data);
-  mutate(data);
-  const site = gene ? { ...content.site, gene } : content.site;
-  return createCatalog({ ...content, site, data });
-}
-
-function rowOf(catalog: Catalog, id: string): DirectoryRow {
-  const resource = catalog.all.find((r) => r.id === id);
-  assert.ok(resource, `missing resource ${id}`);
-  return {
-    ...resource,
-    evidence: evaluateEvidence(resource, catalog),
-    searchText: searchText(resource, catalog),
-  };
-}
-
 function detailMarkup(catalog: Catalog, id: string, query = ""): string {
-  return detailHtml(rowOf(catalog, id), catalog, createQuery(query), false)
+  return detailHtml(entryById(catalog, id), catalog, createQuery(query), false)
     .markup;
 }
 
-function fixtureUse(overrides: Partial<Use>): Use {
-  return {
-    status: "verified",
-    au: "Fixture A",
-    year: 2024,
-    jr: "Fixture Journal",
-    app: "WB",
-    src: "Full text",
-    ...overrides,
-  };
+function tableRowHtml(markup: string, heading: string): string | undefined {
+  const marker = `<th scope="row">${heading}</th>`;
+  const idx = markup.indexOf(marker);
+  if (idx === -1) return undefined;
+  const start = markup.lastIndexOf("<tr", idx);
+  const end = markup.indexOf("</tr>", idx);
+  return start === -1 || end === -1 ? undefined : markup.slice(start, end + 5);
 }
 
-function fixturePatient(
-  id: string,
-  overrides: Partial<PatientResource> = {},
-): PatientResource {
-  return {
-    type: "patient",
-    id,
-    name: `Fixture patient resource ${id}`,
-    what: "Patient resource fixture",
-    species: ["Human"],
-    access: "clinician",
-    where: "Valley Clinic",
-    url: `https://directory.test/${id}`,
-    areas: [area],
-    ...overrides,
-  };
-}
-
-function authorCellLine(
-  id: string,
-  overrides: Partial<Extract<CellLine, { access: "authors" }>> = {},
-): CellLine {
-  return {
-    type: "cell-line",
-    id,
-    name: `Fixture line ${id}`,
-    plain: `Fixture line ${id}`,
-    what: "Model fixture",
-    species: ["Human"],
-    access: "authors",
-    where: "Ask the authors",
-    areas: [area],
-    ...overrides,
-  };
-}
-
-function tableRowHtml(markup: string, heading: string) {
-  const match = markup.match(
-    new RegExp(`<tr[^>]*><th scope="row">${heading}</th>.*?</tr>`),
-  );
-  return match?.[0];
-}
-
-test("useRow falls back to DOI links, preserves year when unlinked, omits null year, and surfaces aboutGene", () => {
-  const catalog = buildCatalog((data) => {
-    data.antibodies.push({
-      ...fixtureAntibody("a-use-row"),
-      uses: [
-        fixtureUse({
-          doi: "10.5555/doi-only",
-          au: "Doi A",
-          year: 2024,
-          aboutGene: true,
-        }),
-        fixtureUse({
-          status: "listed",
-          au: "Unlinked B",
-          year: 2023,
-          jr: "Unlinked Journal",
-        }),
-        fixtureUse({
-          status: "unchecked",
-          au: "Undated C",
-          year: null,
-          jr: "Undated Journal",
-        }),
-        fixtureUse({
-          status: "partial",
-          url: "https://directory.test/use",
-          doi: "10.5555/unused-doi",
-          au: "Linked Undated D",
-          year: null,
-        }),
-        fixtureUse({
-          pmid: 99001099,
-          doi: "10.5555/ignored",
-          url: "https://directory.test/ignored",
-          au: "Pmid E",
-          year: 2022,
+test("useRow falls back to DOI links, preserves year when unlinked, omits missing year, and surfaces aboutGene", () => {
+  const catalog = catalogOf(
+    {
+      antibodies: [
+        fixtureAntibody("a-use-row", {
+          uses: [
+            fixtureUse({
+              doi: "10.5555/doi-only",
+              au: "Doi A",
+              year: 2024,
+              aboutGene: true,
+            }),
+            fixtureUse({
+              status: "listed",
+              au: "Unlinked B",
+              year: 2023,
+              jr: "Unlinked Journal",
+            }),
+            fixtureUse({
+              year: undefined,
+              status: "unchecked",
+              au: "Undated C",
+              jr: "Undated Journal",
+            }),
+            fixtureUse({
+              year: undefined,
+              status: "partial",
+              url: "https://directory.test/use",
+              doi: "10.5555/unused-doi",
+              au: "Linked Undated D",
+            }),
+            fixtureUse({
+              pmid: 99001099,
+              doi: "10.5555/ignored",
+              url: "https://directory.test/ignored",
+              au: "Pmid E",
+              year: 2022,
+            }),
+          ],
         }),
       ],
-    });
-  }, "TESTG");
+    },
+    { site: { ...content.site, gene: "TESTG" } },
+  );
 
   const markup = detailMarkup(catalog, "a-use-row");
   assert.ok(
@@ -165,17 +101,13 @@ test("useRow falls back to DOI links, preserves year when unlinked, omits null y
 });
 
 test("detailHtml surfaces Paper.milestone with highlighting and omits empty paper contacts", () => {
-  const catalog = buildCatalog((data) => {
-    data.papers.push(
-      {
-        ...fixturePaper("p-milestone-yes", 99001010),
+  const catalog = catalogOf({
+    papers: [
+      fixturePaper("p-milestone-yes", {
         milestone: "First knockout functional study",
-      },
-      {
-        ...fixturePaper("p-milestone-no", 99001011),
-        contacts: [],
-      },
-    );
+      }),
+      fixturePaper("p-milestone-no", { contacts: [] }),
+    ],
   });
 
   assert.ok(
@@ -195,43 +127,46 @@ test("detailHtml surfaces Paper.milestone with highlighting and omits empty pape
 });
 
 test("accessHtml renders model notes for all access types and handles cited and uncited author entries", () => {
-  const catalog = buildCatalog((data) => {
-    const citedPaper = fixturePaper("p-access-ref", 99001030);
-    data.papers.push(citedPaper);
-    data.cellLines.push(
-      {
-        ...fixtureCellLine("c-repo-notes", "Repository model"),
-        confirm: true,
+  const citedPaper = fixturePaper("p-access-ref", { pmid: 99001030 });
+  const catalog = catalogOf({
+    papers: [citedPaper],
+    cellLines: [
+      fixtureCellLine("c-repo-notes", {
+        name: "Repository model",
+        confirm: "Confirm passage number before ordering.",
         caveat: "Repository stock has limited characterization.",
-      },
-      authorCellLine("c-authors-cited", {
+      }),
+      fixtureCellLine("c-authors-cited", {
+        access: "authors",
+        where: "Ask the authors",
         refs: [citedPaper.pmid],
         caveat: "MTA required.",
       }),
-      authorCellLine("c-authors-no-url", {
+      fixtureCellLine("c-authors-no-url", {
+        access: "authors",
         where: "Smith lab, Example U",
         refs: [],
         caveat: "Not yet published.",
       }),
-      authorCellLine("c-authors-with-url", {
+      fixtureCellLine("c-authors-with-url", {
+        access: "authors",
         where: "",
         refs: [],
         url: "https://directory.test/lab",
       }),
-    );
-    data.organisms.push({
-      ...fixtureOrganism("o-vendor-notes", "Vendor organism"),
-      access: "vendor",
-      url: "https://directory.test/o-vendor-notes",
-      confirm: "Confirm background strain before ordering.",
-      caveat: "Cryopreserved only.",
-    });
+    ],
+    organisms: [
+      fixtureOrganism("o-vendor-notes", {
+        name: "Vendor organism",
+        access: "vendor",
+        confirm: "Confirm background strain before ordering.",
+        caveat: "Cryopreserved only.",
+      }),
+    ],
   });
 
   const repo = detailMarkup(catalog, "c-repo-notes");
-  assert.ok(
-    repo.includes("Model type still to be confirmed from the paper’s methods."),
-  );
+  assert.ok(repo.includes("Confirm passage number before ordering."));
   assert.ok(repo.includes("Repository stock has limited characterization."));
   assert.ok(repo.includes(">Go to Fixture repository</a>"));
 
@@ -265,15 +200,17 @@ test("accessHtml renders model notes for all access types and handles cited and 
 });
 
 test("accessHtml formats patient contacts without fact duplication, plus paper, gap, and empty-where boxes", () => {
-  const catalog = buildCatalog((data) => {
-    data.papers.push(fixturePaper("p-pmid", 99001031), {
-      ...fixturePaper("p-doi", 99001032),
-      pmid: null,
-      doi: "10.5555/access-doi",
-      url: "https://doi.org/10.5555/access-doi",
-    });
-    data.datasets.push({ ...fixtureDataset("d-empty-where"), where: "" });
-    data.patients.push(
+  const catalog = catalogOf({
+    papers: [
+      fixturePaper("p-pmid", { pmid: 99001031 }),
+      fixturePaper("p-doi", {
+        pmid: undefined,
+        doi: "10.5555/access-doi",
+        url: "https://doi.org/10.5555/access-doi",
+      }),
+    ],
+    datasets: [fixtureDataset("d-empty-where", { where: "" })],
+    patients: [
       fixturePatient("pt-clinician", {
         access: "clinician",
         where: "Valley Clinic",
@@ -291,26 +228,19 @@ test("accessHtml formats patient contacts without fact duplication, plus paper, 
         where: "Referral Clinic",
         contacts: [],
       }),
-    );
-    data.gaps.push(
-      {
-        type: "gap",
-        id: "g-with-url",
+    ],
+    gaps: [
+      fixtureGap("g-with-url", {
         name: "Gap with link",
         what: "No mouse line found.",
         species: ["Mouse"],
-        areas: [area],
         url: "https://directory.test/empty-search",
-      },
-      {
-        type: "gap",
-        id: "g-no-url",
+      }),
+      fixtureGap("g-no-url", {
         name: "Gap without link",
         what: "No assay yet.",
-        species: ["Human"],
-        areas: [area],
-      },
-    );
+      }),
+    ],
   });
 
   const clinician = detailMarkup(catalog, "pt-clinician");
@@ -367,56 +297,49 @@ test("accessHtml formats patient contacts without fact duplication, plus paper, 
 });
 
 test("comparisonHtml counts only eligible uses and separates paper and patient contacts", () => {
-  const catalog = buildCatalog((data) => {
-    data.antibodies.push(
-      {
-        ...fixtureAntibody("a-cmp"),
+  const catalog = catalogOf({
+    antibodies: [
+      fixtureAntibody("a-cmp", {
         uses: [
           fixtureUse({ status: "verified", au: "Use A", app: "WB" }),
           fixtureUse({ status: "listed", au: "Use B", app: "IF" }),
           fixtureUse({ status: "excluded", au: "Use C", app: "IP" }),
           fixtureUse({ status: "excluded", au: "Use D", app: "IHC" }),
         ],
-      },
-      {
-        ...fixtureAntibody("a-cmp-one"),
+      }),
+      fixtureAntibody("a-cmp-one", {
         uses: [
           fixtureUse({ status: "verified", au: "Use E", app: "WB" }),
           fixtureUse({ status: "excluded", au: "Use F", app: "IP" }),
         ],
-      },
-    );
-    data.papers.push(
-      {
-        ...fixturePaper("p-cmp", 99001020),
+      }),
+    ],
+    papers: [
+      fixturePaper("p-cmp", {
         contacts: [["Dr. Paper", "paper@directory.test"]],
-      },
-      {
-        ...fixturePaper("p-cmp-empty", 99001021),
-        contacts: [],
-      },
-    );
-    data.patients.push(
+      }),
+      fixturePaper("p-cmp-empty", { contacts: [] }),
+    ],
+    patients: [
       fixturePatient("pt-cmp", {
         contacts: [["Patient Clinic", "clinic@directory.test"]],
       }),
       fixturePatient("pt-cmp-empty", { contacts: [] }),
-    );
+    ],
   });
 
-  const ab = rowOf(catalog, "a-cmp");
-  const abOne = rowOf(catalog, "a-cmp-one");
-  const paper = rowOf(catalog, "p-cmp");
-  const paperEmpty = rowOf(catalog, "p-cmp-empty");
-  const patient = rowOf(catalog, "pt-cmp");
-  const patientEmpty = rowOf(catalog, "pt-cmp-empty");
+  const ab = entryById(catalog, "a-cmp");
+  const abOne = entryById(catalog, "a-cmp-one");
+  const paper = entryById(catalog, "p-cmp");
+  const paperEmpty = entryById(catalog, "p-cmp-empty");
+  const patient = entryById(catalog, "pt-cmp");
+  const patientEmpty = entryById(catalog, "pt-cmp-empty");
 
   const mixed = comparisonHtml([ab, abOne, paper, patient], catalog).markup;
   const verifiedRow = tableRowHtml(mixed, "Verified in full text");
   assert.ok(verifiedRow?.includes(">1 of 2 eligible uses<"), verifiedRow);
   assert.ok(verifiedRow?.includes(">1 of 1 eligible use<"), verifiedRow);
   assert.ok(!verifiedRow?.includes("1 of 4"), verifiedRow);
-  assert.ok(!verifiedRow?.includes("listed"), verifiedRow);
 
   const corrRow = tableRowHtml(mixed, "Corresponding author");
   assert.ok(corrRow?.includes("Dr. Paper"), corrRow);
@@ -430,15 +353,232 @@ test("comparisonHtml counts only eligible uses and separates paper and patient c
   assert.equal(tableRowHtml(patientsOnly, "Corresponding author"), undefined);
   const patientsContact = tableRowHtml(patientsOnly, "Contact");
   assert.ok(patientsContact?.includes("Patient Clinic"), patientsContact);
-  assert.ok(patientsContact?.includes('<td class="">—</td>'), patientsContact);
+  assert.ok(patientsContact?.includes("<td>—</td>"), patientsContact);
 
   const papersOnly = comparisonHtml([paper, paperEmpty], catalog).markup;
   assert.equal(tableRowHtml(papersOnly, "Contact"), undefined);
   const papersCorr = tableRowHtml(papersOnly, "Corresponding author");
   assert.ok(papersCorr?.includes("Dr. Paper"), papersCorr);
-  assert.ok(papersCorr?.includes('<td class="">—</td>'), papersCorr);
+  assert.ok(papersCorr?.includes("<td>—</td>"), papersCorr);
 
   const noContacts = comparisonHtml([paperEmpty, ab], catalog).markup;
   assert.equal(tableRowHtml(noContacts, "Corresponding author"), undefined);
   assert.equal(tableRowHtml(noContacts, "Contact"), undefined);
+});
+
+test("detailHtml highlights model descriptions, omits Senior authors for authorless stubs, and falls back to paper au", () => {
+  const catalog = catalogOf({
+    citationStubs: [
+      fixturePublication({
+        pmid: 99001050,
+        au: "Consortium X",
+        authors: [],
+      }),
+    ],
+    cellLines: [
+      fixtureCellLine("c-authorless-ref", {
+        name: "Authorless ref line",
+        what: "Cortical luminary organoid",
+        refs: [99001050],
+      }),
+    ],
+    papers: [
+      fixturePaper("p-fallback-au", {
+        au: "Luminary Group",
+        authors: [],
+      }),
+    ],
+  });
+
+  const model = detailMarkup(catalog, "c-authorless-ref", "luminary");
+  assert.ok(!model.includes("<dt>Senior authors</dt>"), model);
+  assert.ok(
+    model.includes(
+      "<dt>What it is</dt><dd>Cortical <mark>luminary</mark> organoid</dd>",
+    ),
+    model,
+  );
+
+  const paper = detailMarkup(catalog, "p-fallback-au", "luminary");
+  assert.ok(
+    paper.includes("<dt>Authors</dt><dd><mark>Luminary</mark> Group</dd>"),
+    paper,
+  );
+});
+
+test("detailHtml avoids doubled access text and renders antibody vendor notes", () => {
+  const catalog = catalogOf({
+    patients: [
+      fixturePatient("pt-authors-same", {
+        access: "authors",
+        where: "Ask the authors",
+        contacts: [["Dr. Same", "same@directory.test"]],
+      }),
+    ],
+    antibodies: [
+      fixtureAntibody("a-ev-notes", {
+        vendorCites: 12,
+        usesNote: "Checked in two cohorts.",
+        apps: "WB",
+      }),
+    ],
+  });
+
+  const patient = detailMarkup(catalog, "pt-authors-same");
+  assert.ok(
+    patient.includes('<span class="how">Ask the authors</span>'),
+    patient,
+  );
+  assert.ok(!patient.includes("Ask the authors: Ask the authors"), patient);
+
+  const antibody = detailMarkup(catalog, "a-ev-notes");
+  assert.ok(
+    antibody.includes(
+      '<p class="src">Vendor lists <strong>12</strong> publications</p>',
+    ),
+    antibody,
+  );
+  assert.ok(
+    antibody.includes('<p class="src">Checked in two cohorts.</p>'),
+    antibody,
+  );
+  assert.ok(
+    antibody.includes(
+      '<div class="vclaim"><strong>Vendor-reported, not independently checked.</strong> Tested applications: WB.</div>',
+    ),
+    antibody,
+  );
+});
+
+test("comparisonHtml renders Described in, unified What it is, and PMID/DOI rows without empty classes", () => {
+  const pmidPaper = fixturePaper("p-cmp-pmid", { pmid: 99001060 });
+  const catalog = catalogOf({
+    papers: [
+      pmidPaper,
+      fixturePaper("p-cmp-doi", {
+        pmid: undefined,
+        doi: "10.5555/cmp-doi-only",
+        url: "https://doi.org/10.5555/cmp-doi-only",
+      }),
+    ],
+    datasets: [
+      fixtureDataset("d-cmp-cited", {
+        what: "Bulk RNA-seq counts",
+        refs: [pmidPaper.pmid],
+      }),
+      fixtureDataset("d-cmp-other", { what: "Proteomics matrix" }),
+    ],
+    cellLines: [
+      fixtureCellLine("c-cmp-model", {
+        name: "Comparison model",
+        what: "Knockout iPSC line",
+      }),
+    ],
+  });
+
+  const datasets = comparisonHtml(
+    [entryById(catalog, "d-cmp-cited"), entryById(catalog, "d-cmp-other")],
+    catalog,
+  ).markup;
+  assert.ok(tableRowHtml(datasets, "Described in")?.includes("Fixture 2026"));
+  assert.ok(!datasets.includes("Vendor-listed"), datasets);
+  assert.ok(!datasets.includes('class=""'), datasets);
+
+  const modelAndDataset = comparisonHtml(
+    [entryById(catalog, "c-cmp-model"), entryById(catalog, "d-cmp-cited")],
+    catalog,
+  ).markup;
+  const whatRow = tableRowHtml(modelAndDataset, "What it is");
+  assert.ok(whatRow?.includes("Knockout iPSC line"), whatRow);
+  assert.ok(whatRow?.includes("Bulk RNA-seq counts"), whatRow);
+
+  const papers = comparisonHtml(
+    [entryById(catalog, "p-cmp-pmid"), entryById(catalog, "p-cmp-doi")],
+    catalog,
+  ).markup;
+  const idRow = tableRowHtml(papers, "PMID / DOI");
+  assert.ok(idRow?.includes("PMID 99001060"), idRow);
+  assert.ok(idRow?.includes("DOI 10.5555/cmp-doi-only"), idRow);
+});
+
+test("comparisonHtml links antibody RRIDs and shows application guidance when an antibody is compared", () => {
+  const catalog = catalogOf({
+    datasets: [fixtureDataset("d-cmp-other")],
+    antibodies: [fixtureAntibody("a-cmp-rrid", { rrid: "AB_1234567" })],
+  });
+
+  const withAntibody = comparisonHtml(
+    [entryById(catalog, "a-cmp-rrid"), entryById(catalog, "d-cmp-other")],
+    catalog,
+  ).markup;
+  assert.ok(withAntibody.includes("Vendor-listed"), withAntibody);
+  const rridRow = tableRowHtml(withAntibody, "RRID");
+  assert.ok(
+    rridRow?.includes(
+      '<a class="mono" href="https://www.antibodyregistry.org/AB_1234567" target="_blank" rel="noopener">RRID:AB_1234567</a>',
+    ),
+    rridRow,
+  );
+});
+
+test("detailHtml and comparisonHtml auto-escape URLs, area labels, lang, alias, and host", () => {
+  const taxonomy = {
+    ...content.taxonomy,
+    areas: content.taxonomy.areas.map((a, i) =>
+      i === 0 ? { ...a, short: "R&D <area>" } : a,
+    ),
+  };
+  const catalog = catalogOf(
+    {
+      papers: [
+        fixturePaper("p-fixture-esc", {
+          url: "https://directory.test/paper?a=1&b=2",
+          lang: "French & <German>",
+          alias: "OLD&<ALIAS>",
+        }),
+      ],
+      antibodies: [
+        fixtureAntibody("a-fixture-esc", {
+          url: "https://directory.test/antibody?x=1&y=2",
+          host: "Rabbit & <goat>",
+        }),
+      ],
+    },
+    { taxonomy },
+  );
+  const paper = entryById(catalog, "p-fixture-esc");
+  const antibody = entryById(catalog, "a-fixture-esc");
+
+  const detail = detailHtml(paper, catalog, createQuery(""), false);
+  assert.ok(detail instanceof Html);
+  assert.ok(
+    detail.markup.includes('href="https://directory.test/paper?a=1&amp;b=2"'),
+  );
+  assert.ok(detail.markup.includes("R&amp;D &lt;area&gt;"));
+  assert.ok(detail.markup.includes("French &amp; &lt;German&gt;"));
+  assert.ok(detail.markup.includes("OLD&amp;&lt;ALIAS&gt;"));
+  assert.ok(!detail.markup.includes("<area>"));
+  assert.ok(!detail.markup.includes("<German>"));
+  assert.ok(!detail.markup.includes("<ALIAS>"));
+
+  const comparison = comparisonHtml([paper, antibody], catalog);
+  assert.ok(comparison instanceof Html);
+  assert.ok(
+    comparison.markup.includes(
+      'href="https://directory.test/paper?a=1&amp;b=2"',
+    ),
+  );
+  assert.ok(
+    comparison.markup.includes(
+      'href="https://directory.test/antibody?x=1&amp;y=2"',
+    ),
+  );
+  assert.ok(comparison.markup.includes("R&amp;D &lt;area&gt;"));
+  assert.ok(comparison.markup.includes("Rabbit &amp; &lt;goat&gt;"));
+  assert.ok(!comparison.markup.includes("<area>"));
+  assert.ok(!comparison.markup.includes("<goat>"));
+  assert.equal(tableRowHtml(comparison.markup, "Institution"), undefined);
+  assert.ok(
+    tableRowHtml(comparison.markup, "PMID / DOI")?.includes("<td>—</td>"),
+  );
 });

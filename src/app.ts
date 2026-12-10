@@ -1,306 +1,249 @@
 import type { Catalog } from "./catalog.ts";
-import { comparisonHtml } from "./comparison.ts";
-import { detailHtml } from "./details.ts";
-import { evaluateEvidence } from "./evidence.ts";
+import { closest, element } from "./dom.ts";
+import { dismissOnBackdrop, setupDrawer } from "./drawer.ts";
 import {
   FACET_KEYS,
   activeFilterChips,
   createFacets,
+  emptyFilters,
   facetApplies,
+  filterRows,
   isFacetKey,
+  pruneFilters,
   type FacetKey,
+  type Facets,
+  type FilterState,
 } from "./facets.ts";
-import {
-  html,
-  joinHtml,
-  raw,
-  setHtml,
-  type Html,
-  type HtmlValue,
-} from "./html.ts";
-import {
-  applicationBadges,
-  compareButtonLabel,
-  evidenceChip,
-  TYPE_PLURAL,
-  accessFor,
-  titleOf,
-  typeLabel,
-  isExperimentalModel,
-  isReagent,
-  isReview,
-  shortCitation,
-  type DirectoryRow,
-} from "./presentation.ts";
+import { html, setHtml } from "./html.ts";
+import { TYPE_PLURAL, isReagent, pluralize } from "./presentation.ts";
 import { createQuery, searchText, type Query } from "./search.ts";
 import {
   DEFAULT_SORT,
   compareRows,
-  defaultSortDir,
   isSort,
   isSortKey,
   mobileSortFor,
   mobileSortOptions,
   sortForColumns,
+  sortForTab,
   sortOptionValue,
+  toggleSort,
   type OptionalColumn,
   type Sort,
 } from "./sorting.ts";
-import type { Paper, Resource } from "./types.ts";
-import { element } from "./dom.ts";
-import { STATE_KEY, THEME_KEY } from "./storage.ts";
+import { STATE_KEY, THEME_KEY, readStorage, writeStorage } from "./storage.ts";
+import {
+  chipsHtml,
+  facetFieldsetsHtml,
+  rowsHtml,
+  tabsHtml,
+  trayHtml,
+} from "./table.ts";
+import type { Resource } from "./types.ts";
+import { MAX_COMPARE } from "./ui.ts";
 
-export function startDirectory(catalog: Catalog, document: Document) {
-  const window = document.defaultView;
-  if (!window) throw new Error("Directory needs a document with a window");
-  const { location, history, navigator, MutationObserver } = window;
-  const { site, citation, asOf } = catalog;
-  const $ = (selector: string) => element(document, selector);
-  const query = element(document, "#q", "input");
-  const msort = element(document, "#msort", "select");
-  const focusNext = (selector: string) =>
-    (document.querySelector<HTMLElement>(selector) ?? $("#count")).focus();
-  const closest = (event: Event, selector: string) => {
-    const target = event.target;
-    const control =
-      target instanceof window.Element ? target.closest(selector) : null;
-    return control instanceof window.HTMLElement ? control : null;
-  };
-  {
-    const t = element(document, "#asof", "time"),
-      d = new Date(asOf);
-    t.dateTime = d.toISOString();
-    t.textContent = d.toISOString().slice(0, 16).replace("T", " ") + " UTC";
-  }
-  {
-    const q = query,
-      full = q.placeholder,
-      mq = window.matchMedia("(max-width: 480px)");
-    const fit = () => {
-      q.placeholder = mq.matches ? (q.dataset.short ?? full) : full;
-    };
-    mq.addEventListener("change", fit);
-    fit();
-  }
-  const htmlTitle = (r: Resource): Html =>
-    isExperimentalModel(r)
-      ? raw(r.name)
-      : r.type === "antibody"
-        ? html`${hl(r.brand)} anti-${hl(r.antigen)} <span class="mono">${hl(r.name)}</span>`
-        : state.query.highlight(titleOf(r));
-  const spNote = (r: Resource) =>
-    r.type === "antibody" ? "reactivity" : isReview(r) ? "covered" : "";
-  const speciesCell = (r: Resource): Html =>
-    !r.species.length
-      ? html``
-      : html`<span class="spl">${r.species.join(", ")}</span>${
-          spNote(r) ? html`<span class="spn">${spNote(r)}</span>` : ""
-        }`;
-  const all: DirectoryRow[] = catalog.all.map((r) => ({
-    ...r,
-    evidence: evaluateEvidence(r, catalog),
-    searchText: searchText(r, catalog),
-  }));
-  const byId = new Map(all.map((row) => [row.id, row]));
-  const picked = new Map<string, DirectoryRow>();
+interface Tab {
+  readonly id: string;
+  readonly name: string;
+  readonly rows: readonly Resource[];
+  readonly facets: readonly FacetKey[];
+  readonly available: Readonly<Record<FacetKey, ReadonlySet<string>>>;
+  readonly columns: Record<OptionalColumn, boolean>;
+}
 
-  interface Tab {
-    id: string;
-    name: string;
-    rows: DirectoryRow[];
-    facets: FacetKey[];
-  }
-  const facets = createFacets(catalog);
-  const tabDefinitions: {
-    id: string;
-    name: string;
-    matches?: (r: DirectoryRow) => boolean;
-  }[] = [
-    { id: "all", name: "All", matches: () => true },
-    { id: "paper", name: TYPE_PLURAL.paper },
-    { id: "cell-line", name: TYPE_PLURAL["cell-line"] },
-    { id: "organism", name: TYPE_PLURAL.organism },
-    { id: "dataset", name: TYPE_PLURAL.dataset },
-    { id: "reagents", name: "Reagents", matches: isReagent },
-    { id: "tool", name: TYPE_PLURAL.tool },
-    { id: "patient", name: TYPE_PLURAL.patient },
-    { id: "gap", name: TYPE_PLURAL.gap },
-  ];
-  const TABS: Tab[] = tabDefinitions.map(
-    ({ id, name, matches = (r: DirectoryRow) => r.type === id }) => {
-      const rows = all.filter(matches);
-      const tabFacets = FACET_KEYS.filter((key) =>
-        facetApplies(rows, facets[key].values),
-      );
-      return { id, name, rows, facets: tabFacets };
-    },
+const typeTab = (type: Resource["type"]) => ({
+  id: type,
+  name: TYPE_PLURAL[type],
+  matches: (r: Resource) => r.type === type,
+});
+
+const TAB_SPECS = [
+  typeTab("paper"),
+  typeTab("cell-line"),
+  typeTab("organism"),
+  typeTab("dataset"),
+  { id: "reagents", name: TYPE_PLURAL.reagent, matches: isReagent },
+  typeTab("tool"),
+  typeTab("patient"),
+  typeTab("gap"),
+] as const;
+
+function buildTab(
+  id: string,
+  name: string,
+  rows: readonly Resource[],
+  facets: Facets,
+): Tab {
+  const tabFacets = FACET_KEYS.filter((key) =>
+    facetApplies(rows, facets[key].values),
   );
+  return {
+    id,
+    name,
+    rows,
+    facets: tabFacets,
+    available: {
+      areas: new Set(rows.flatMap(facets.areas.values)),
+      rtype: new Set(rows.flatMap(facets.rtype.values)),
+      access: new Set(rows.flatMap(facets.access.values)),
+      sp: new Set(rows.flatMap(facets.sp.values)),
+      ev: new Set(rows.flatMap(facets.ev.values)),
+    },
+    columns: {
+      // Column shows where the Species filter does; evidence key and column only where something has evidence.
+      species: tabFacets.includes("sp"),
+      evidence: rows.some((r) => r.evidence),
+    },
+  };
+}
 
-  function visibleColumns(tab: Tab): Record<OptionalColumn, boolean> {
-    return {
-      species: tab.facets.includes("sp"), // column shows where the Species filter does
-      evidence: tab.rows.some((r) => r.evidence), // evidence key and column only where something has evidence
-    };
+function readSavedSort(
+  window: Pick<Window, "localStorage">,
+  columns: Record<OptionalColumn, boolean>,
+): Sort {
+  const raw = readStorage(window, STATE_KEY);
+  if (!raw) return DEFAULT_SORT;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "sort" in parsed &&
+      isSort(parsed.sort)
+    ) {
+      return sortForColumns(parsed.sort, columns);
+    }
+  } catch {
+    // Ignore malformed saved state.
   }
+  return DEFAULT_SORT;
+}
 
-  const initialTab = TABS[0];
-  if (!initialTab) throw new Error("No directory tabs");
+function setupResponsivePlaceholder(
+  input: HTMLInputElement,
+  window: Window & typeof globalThis,
+): void {
+  const full = input.placeholder;
+  const mq = window.matchMedia("(max-width: 480px)");
+  const fit = () => {
+    input.placeholder = mq.matches ? (input.dataset.short ?? full) : full;
+  };
+  mq.addEventListener("change", fit);
+  fit();
+}
+
+function setupTheme(
+  document: Document,
+  window: Window & typeof globalThis,
+): void {
+  /* Theme: follow the OS unless the reader (or the host page) has set data-theme on <html>. */
+  const root = document.documentElement;
+  const button = element(document, "#theme", "button");
+  const darkMq = window.matchMedia("(prefers-color-scheme: dark)");
+  const isDark = () => {
+    const t = root.getAttribute("data-theme");
+    return t === "dark" || (t !== "light" && darkMq.matches);
+  };
+  const sync = () => button.setAttribute("aria-pressed", String(isDark()));
+  button.addEventListener("click", () => {
+    const next = isDark() ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    writeStorage(window, THEME_KEY, next);
+  });
+  darkMq.addEventListener("change", sync);
+  new window.MutationObserver(sync).observe(root, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  sync();
+}
+
+export function startDirectory(catalog: Catalog, document: Document): void {
+  const defaultView = document.defaultView;
+  if (!defaultView) throw new Error("Directory needs a document with a window");
+  const window: Window & typeof globalThis = defaultView;
+
+  const queryInput = element(document, "#q", "input");
+  const msort = element(document, "#msort", "select");
+  const dirEl = element(document, "#dir");
+  const tabsEl = element(document, "#tabs");
+  const panelEl = element(document, "#panel");
+  const facetsEl = element(document, "#facets");
+  const facetGroupsEl = element(document, "#facet-groups");
+  const noFiltersEl = element(document, "#nofilters");
+  const evLegendEl = element(document, ".evlegend");
+  const tableEl = element(document, "table.res");
+  const sortHeaders = [
+    ...tableEl.querySelectorAll<HTMLTableCellElement>("thead th[data-sort]"),
+  ];
+  const rowsEl = element(document, "#rows");
+  const countEl = element(document, "#count");
+  const achipsEl = element(document, "#achips");
+  const facetToggleEl = element(document, "#facet-toggle", "button");
+  const clearEl = element(document, "#clear", "button");
+  const sheet = element(document, "#sheet", "dialog");
+  const sheetBody = element(document, "#sh-body");
+  const sheetClearEl = element(document, "#sh-clear", "button");
+  const sheetDoneEl = element(document, "#sh-done", "button");
+  const trayEl = element(document, "#tray");
+  const trayTxtEl = element(document, "#tray-txt");
+  const picksEl = element(document, "#picks");
+  const trayGoEl = element(document, "#tray-go", "button");
+
+  const focusNext = (selector: string) =>
+    (document.querySelector<HTMLElement>(selector) ?? countEl).focus();
+
+  setupResponsivePlaceholder(queryInput, window);
+  setupTheme(document, window);
+
+  const searchIndex = new Map(
+    catalog.all.map((r) => [r.id, searchText(r, catalog)]),
+  );
+  const picked = new Map<string, Resource>();
+  const facets = createFacets(catalog);
+
+  const allTab = buildTab("all", "All", catalog.all, facets);
+  const tabs: readonly Tab[] = [
+    allTab,
+    ...TAB_SPECS.map(({ id, name, matches }) =>
+      buildTab(id, name, catalog.all.filter(matches), facets),
+    ),
+  ];
+
   const state: {
     query: Query;
     tab: Tab;
-    filters: Record<FacetKey, Set<string>>;
+    filters: FilterState;
     sort: Sort;
   } = {
     query: createQuery(""),
-    tab: initialTab,
-    filters: {
-      areas: new Set(),
-      access: new Set(),
-      sp: new Set(),
-      ev: new Set(),
-      rtype: new Set(),
-    },
-    sort: DEFAULT_SORT,
-  };
-  try {
-    const s: unknown = JSON.parse(
-      window.localStorage.getItem(STATE_KEY) || "null",
-    );
-    if (s && typeof s === "object" && "sort" in s && isSort(s.sort))
-      state.sort = sortForColumns(s.sort, visibleColumns(state.tab));
-  } catch {
-    /* storage unavailable */
-  }
-  const save = () => {
-    try {
-      window.localStorage.setItem(
-        STATE_KEY,
-        JSON.stringify({ sort: state.sort }),
-      );
-    } catch {
-      /* storage unavailable */
-    }
+    tab: allTab,
+    filters: emptyFilters(),
+    sort: readSavedSort(window, allTab.columns),
   };
 
-  /* ---------- filtering ---------- */
-  function filteredRows(tab: Tab, skip?: FacetKey) {
-    const active = tab.facets.filter(
-      (key) => key !== skip && state.filters[key].size,
-    );
-    return tab.rows.filter(
-      (r) =>
-        state.query.matches(r.searchText) &&
-        active.every((key) =>
-          facets[key].values(r).some((value) => state.filters[key].has(value)),
-        ),
-    );
-  }
-  function clearFacets() {
-    for (const selected of Object.values(state.filters)) selected.clear();
-  }
-  const hl = (value: string) => state.query.highlight(value);
-  function authorLine(r: Paper): HtmlValue {
-    const a = r.authors;
-    if (!a.length) return r.au;
-    if (a.length <= 3) return hl(a.join(", "));
-    const extra = a.slice(1, -1).filter(state.query.matchesName);
-    return html`${hl(a[0] ?? r.au)}, …, ${hl(a.at(-1) ?? r.au)} <span class="mono">(${a.length} authors)</span>${
-      extra.length
-        ? html` · also ${joinHtml(extra.slice(0, 3).map(hl), ", ")}`
-        : ""
-    }`;
-  }
-  function refAuthorHit(r: Resource): HtmlValue {
-    if (!state.query.text || !r.refs.length) return "";
-    const names = [
-      ...new Set(r.refs.flatMap((p) => citation(p).authors)),
-    ].filter(state.query.matchesName);
-    return (
-      names.length > 0 &&
-      html`author match: ${joinHtml(names.slice(0, 3).map(hl), ", ")}`
-    );
+  function setSort(next: Sort): void {
+    if (next.key === state.sort.key && next.dir === state.sort.dir) return;
+    state.sort = next;
+    writeStorage(window, STATE_KEY, JSON.stringify({ sort: state.sort }));
   }
 
-  /* ---------- facets, tabs, table ---------- */
-  function renderTabs() {
-    setHtml(
-      $("#tabs"),
-      TABS.map((t) => {
-        const gap = t.id === "gap" ? " gap" : "";
-        const selected = state.tab === t;
-        return html`<button type="button" class="tab${gap}" role="tab" id="tab-${t.id}" aria-selected="${selected ? "true" : "false"}" aria-controls="panel" tabindex="${selected ? 0 : -1}" data-type="${t.id}"><span class="lbl">${t.name}</span> <span class="n">${filteredRows(t).length}</span></button>`;
-      }),
+  const filtered = (tab: Tab, skip?: FacetKey): Resource[] =>
+    filterRows(
+      tab.rows,
+      state.query,
+      searchIndex,
+      state.filters,
+      facets,
+      tab.facets,
+      skip,
     );
-    $("#panel").setAttribute("aria-labelledby", "tab-" + state.tab.id);
-  }
-  function renderOptions(key: FacetKey) {
-    const { options, values } = facets[key];
-    const selected = state.filters[key];
-    const available = new Set(state.tab.rows.flatMap(values));
-    const matching = filteredRows(state.tab, key);
-    setHtml(
-      $("#f-" + key),
-      options
-        .filter((it) => selected.has(it.id) || available.has(it.id))
-        .map((it) => {
-          const n = matching.filter((r) => values(r).includes(it.id)).length;
-          return html`<label class="opt${n ? "" : " zero"}"><input type="checkbox" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${it.name}<span class="n">${n}</span></label>`;
-        }),
-    );
-  }
-  function metaOf(r: DirectoryRow): HtmlValue {
-    if (r.type === "paper")
-      return joinHtml(
-        [
-          authorLine(r),
-          html`<i>${r.jr}</i>`,
-          html`<span class="mono">${r.pmid === null ? `DOI ${r.doi}` : `PMID ${r.pmid}`}</span>`,
-          r.lang && html`in ${hl(r.lang)}`,
-          r.nrep && hl(r.nrep),
-        ],
-        " · ",
-      );
-    if (isExperimentalModel(r))
-      return joinHtml(
-        [
-          hl(r.what),
-          r.refs.length > 0 &&
-            html`described in ${joinHtml(r.refs.map(citation).map(shortCitation), ", ")}`,
-          refAuthorHit(r),
-        ],
-        " · ",
-      );
-    if (r.type === "antibody")
-      return joinHtml(
-        [
-          hl(r.target ? site.targetAntibodyLabel : r.host),
-          r.apps && html`vendor-listed ${hl(r.apps)}`,
-          r.react && !r.target && html`reacts with ${hl(r.react)}`,
-          r.usedIn && html`used in ${hl(r.usedIn)}`,
-        ],
-        " · ",
-      );
-    return hl(r.what);
-  }
-  function accessCell(r: Resource): Html {
-    const A = accessFor(r);
-    return html`<span class="stack">${
-      A ? html`<span class="pill ${A.pill}">${A.short}</span>` : ""
-    }${
-      isExperimentalModel(r) && r.confirm
-        ? html`<span class="pill confirm">Confirm</span>`
-        : ""
-    }${
-      r.type === "paper" && r.alias
-        ? html`<span class="pill confirm mono" title="Indexed under the older gene name">${r.alias}</span>`
-        : ""
-    }</span>`;
-  }
-  function renderTable() {
-    const cols = visibleColumns(state.tab);
-    $("table.res").classList.toggle("noev", !cols.evidence);
-    $(".evlegend").hidden = !cols.evidence;
-    $("table.res").classList.toggle("nosp", !cols.species);
+
+  function renderTable(activeRows = filtered(state.tab)): void {
+    const cols = state.tab.columns;
+    tableEl.classList.toggle("noev", !cols.evidence);
+    evLegendEl.hidden = !cols.evidence;
+    tableEl.classList.toggle("nosp", !cols.species);
     setHtml(
       msort,
       mobileSortOptions(cols).map(
@@ -308,418 +251,249 @@ export function startDirectory(catalog: Catalog, document: Document) {
       ),
     );
     msort.value = sortOptionValue(state.sort);
-    const rows = filteredRows(state.tab).sort((a, b) =>
+
+    const sorted = [...activeRows].sort((a, b) =>
       compareRows(a, b, state.sort),
     );
-    $("#count").textContent =
-      `${rows.length} ${rows.length === 1 ? "resource" : "resources"}`;
-    $("#sh-done").textContent = "Show " + $("#count").textContent;
-    document
-      .querySelectorAll<HTMLTableCellElement>(".res thead th[data-sort]")
-      .forEach((th) =>
-        th.setAttribute(
-          "aria-sort",
-          th.dataset.sort === state.sort.key
-            ? state.sort.dir === "asc"
-              ? "ascending"
-              : "descending"
-            : "none",
-        ),
+    const countLabel = pluralize(sorted.length, "resource");
+    countEl.textContent = countLabel;
+    sheetDoneEl.textContent = `Show ${countLabel}`;
+
+    for (const th of sortHeaders) {
+      th.setAttribute(
+        "aria-sort",
+        th.dataset.sort === state.sort.key
+          ? state.sort.dir === "asc"
+            ? "ascending"
+            : "descending"
+          : "none",
       );
-    setHtml(
-      $("#rows"),
-      rows.length
-        ? rows.map((r) => {
-            const selected = picked.has(r.id),
-              full = picked.size >= 4 && !selected;
-            return html`<tr class="${selected ? "picked" : ""}">
-      <td class="ck"><input type="checkbox" id="ck-${r.id}" data-pick="${r.id}" ${selected ? "checked" : ""} ${full ? "disabled" : ""} aria-label="Add to comparison: ${titleOf(r).slice(0, 80)}"></td>
-      <td><span class="typelabel t-${r.type}">${typeLabel(r)}</span><br><button type="button" class="ttl" data-open="${r.id}" aria-haspopup="dialog">${htmlTitle(r)}</button><span class="meta">${metaOf(r)}</span></td>
-      <td class="spc">${speciesCell(r)}</td>
-      <td><span class="areas">${r.areas.map((a) => html`<span class="chip">${catalog.area(a).short}</span>`)}</span></td>
-      <td class="yr">${r.year || ""}</td>
-      <td class="evcell">${r.evidence ? [evidenceChip(r.evidence), applicationBadges(r.evidence)] : ""}</td>
-      <td>${accessCell(r)}</td></tr>`;
-          })
-        : html`<tr class="empty"><td colspan="7"><strong>No resources match.</strong> Try a shorter search or clear the filters.</td></tr>`,
-    );
+    }
+    setHtml(rowsEl, rowsHtml(sorted, catalog, state.query, picked));
   }
-  function renderChips() {
-    const chips = activeFilterChips(state.filters, facets);
+
+  function renderTray(): void {
+    const n = picked.size;
+    trayEl.hidden = !n;
+    trayTxtEl.textContent =
+      n < 2 ? "Tick one more to compare" : `${n} of ${MAX_COMPARE} selected`;
+    setHtml(picksEl, trayHtml(picked));
+    trayGoEl.disabled = n < 2;
+  }
+
+  function render(): void {
+    let activeRows: Resource[] = [];
     setHtml(
-      $("#achips"),
-      chips.map(
-        (c) =>
-          html`<button type="button" class="achip" data-k="${c.key}" data-v="${c.value}" aria-label="Remove filter ${c.label}">${c.label}<span aria-hidden="true">×</span></button>`,
+      tabsEl,
+      tabsHtml(
+        tabs.map((tab) => {
+          const rows = filtered(tab);
+          if (tab === state.tab) activeRows = rows;
+          return {
+            id: tab.id,
+            name: tab.name,
+            count: rows.length,
+            selected: tab === state.tab,
+          };
+        }),
       ),
     );
-    $("#facet-toggle").textContent = chips.length
+    panelEl.setAttribute("aria-labelledby", `tab-${state.tab.id}`);
+
+    setHtml(
+      facetGroupsEl,
+      facetFieldsetsHtml(
+        facets,
+        state.tab.facets,
+        state.tab.available,
+        state.filters,
+        (key) => filtered(state.tab, key),
+      ),
+    );
+    noFiltersEl.hidden = state.tab.facets.length > 0;
+
+    const chips = activeFilterChips(state.filters, facets);
+    setHtml(achipsEl, chipsHtml(chips));
+    facetToggleEl.textContent = chips.length
       ? `Filters (${chips.length})`
       : "Filters";
     const hasFilters = chips.length > 0;
-    $("#sh-clear").hidden = !hasFilters;
-    $("#clear").hidden = !state.query.text && !hasFilters;
-  }
-  function renderTray() {
-    const n = picked.size;
-    $("#tray").hidden = !n;
-    $("#tray-txt").textContent =
-      n < 2 ? "Tick one more to compare" : `${n} of 4 selected`;
-    setHtml(
-      $("#picks"),
-      [...picked.values()].map(
-        (r) =>
-          html`<span class="pick"><span>${titleOf(r)}</span><button type="button" data-unpick="${r.id}" aria-label="Remove ${titleOf(r).slice(0, 60)} from comparison">×</button></span>`,
-      ),
-    );
-    element(document, "#tray-go", "button").disabled = n < 2;
-  }
-  function render() {
-    renderTabs();
-    for (const key of FACET_KEYS) {
-      const visible = state.tab.facets.includes(key);
-      $("#fs-" + key).hidden = !visible;
-      if (visible) renderOptions(key);
-    }
-    $("#nofilters").hidden = state.tab.facets.length > 0;
-    renderChips();
-    renderTable();
+    sheetClearEl.hidden = !hasFilters;
+    clearEl.hidden = !state.query.text && !hasFilters;
+
+    renderTable(activeRows);
     renderTray();
-    save();
   }
 
-  /* ---------- detail + compare ---------- */
-  /* The drawer is a modal dialog: everything behind it is made inert while it is open. */
-  let lastFocus: HTMLElement | null = null;
-  let openId: string | null = null;
-  const BACKDROP = [".skip", ".mast", "#main", ".footer", "#tray"];
-  const announce = (msg: string) => {
-    const a = $("#announce");
-    a.textContent = "";
-    window.setTimeout(() => {
-      a.textContent = msg;
-    }, 50);
-  };
-  function openDrawer(wide: boolean) {
-    $("#drawer").classList.toggle("wide", !!wide);
-    $("#drawer").hidden = false;
-    $("#scrim").hidden = false;
-    document.documentElement.classList.add("modal-open");
-    BACKDROP.forEach((sel) => {
-      $(sel).inert = true;
-    });
-    $("#d-body").scrollTop = 0;
-    $("#d-close").focus();
-  }
-  function openItem(id: string) {
-    const r = byId.get(id);
-    if (!r) return;
-    openId = id;
-    setHtml(
-      $("#d-type"),
-      html`<span class="typelabel t-${r.type}">${typeLabel(r)}</span>`,
-    );
-    setHtml($("#d-body"), detailHtml(r, catalog, state.query, picked.has(id)));
-    openDrawer(false);
-    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
-  }
-  function openCompare() {
-    openId = null;
-    setHtml($("#d-type"), html`<span class="eyebrow">Compare</span>`);
-    setHtml($("#d-body"), comparisonHtml([...picked.values()], catalog));
-    openDrawer(true);
-  }
-  function selectText(el: Element | null) {
-    if (!el) return;
-    const rg = document.createRange();
-    rg.selectNodeContents(el);
-    const sl = document.getSelection();
-    if (!sl) return;
-    sl.removeAllRanges();
-    sl.addRange(rg);
-  }
-  function closeDrawer() {
-    $("#drawer").hidden = true;
-    $("#scrim").hidden = true;
-    document.documentElement.classList.remove("modal-open");
-    BACKDROP.forEach((sel) => {
-      $(sel).inert = false;
-    });
-    if (location.hash)
-      history.replaceState(null, "", location.pathname + location.search);
-    const back =
-      lastFocus && document.contains(lastFocus)
-        ? lastFocus
-        : openId &&
-          document.querySelector<HTMLElement>(`#rows [data-open="${openId}"]`);
-    (back || query).focus();
-    lastFocus = null;
-    openId = null;
-  }
-  function togglePick(id: string) {
+  function togglePick(id: string): void {
     if (!picked.delete(id)) {
-      const resource = byId.get(id);
-      if (!resource || picked.size >= 4) return;
+      const resource = catalog.byId.get(id);
+      if (!resource || picked.size >= MAX_COMPARE) return;
       picked.set(id, resource);
     }
     renderTable();
     renderTray();
   }
 
-  /* ---------- events ---------- */
-  let qTimer: number | undefined;
-  query.addEventListener("input", () => {
-    window.clearTimeout(qTimer);
-    qTimer = window.setTimeout(() => {
-      state.query = createQuery(query.value);
+  function selectTab(tab: Tab): void {
+    if (state.tab !== tab) {
+      state.tab = tab;
+      pruneFilters(state.filters, tab.facets);
+      setSort(sortForTab(state.sort, tab.rows, tab.columns));
+    }
+    render();
+    element(document, `#tab-${tab.id}`).focus();
+  }
+
+  const drawer = setupDrawer({
+    catalog,
+    document,
+    rowsEl,
+    focusFallback: queryInput,
+    picked,
+    getQuery: () => state.query,
+    onTogglePick: togglePick,
+  });
+
+  /* On narrow screens the sidebar becomes a bottom sheet (a modal <dialog>) opened by the
+     Filters button, with the live result count on its Show button. The same #facets element
+     moves between the sidebar and the sheet, so its listeners and state stay put. Same
+     breakpoint as styles.css. */
+  const narrowMq = window.matchMedia("(max-width: 880px)");
+  const placeFacets = () => {
+    if (narrowMq.matches) sheetBody.append(facetsEl);
+    else {
+      if (sheet.open) sheet.close();
+      dirEl.prepend(facetsEl);
+    }
+  };
+  narrowMq.addEventListener("change", placeFacets);
+  placeFacets();
+
+  facetToggleEl.addEventListener("click", () => {
+    sheetBody.scrollTop = 0;
+    if (!sheet.open) sheet.showModal();
+  });
+  element(document, "#sh-close", "button").addEventListener("click", () =>
+    sheet.close(),
+  );
+  sheetDoneEl.addEventListener("click", () => sheet.close());
+  dismissOnBackdrop(sheet);
+  sheetClearEl.addEventListener("click", () => {
+    pruneFilters(state.filters, []);
+    render();
+    sheetDoneEl.focus();
+  });
+
+  let searchTimer: number | undefined;
+  queryInput.addEventListener("input", () => {
+    window.clearTimeout(searchTimer);
+    searchTimer = window.setTimeout(() => {
+      state.query = createQuery(queryInput.value);
       render();
     }, 120);
   });
-  function selectTab(tab: Tab) {
-    if (state.tab !== tab) {
-      state.tab = tab;
-      for (const key of FACET_KEYS) {
-        if (!tab.facets.includes(key)) state.filters[key].clear();
-      }
-      // Tabs where every row has evidence open sorted by it.
-      if (tab.rows.length > 0 && tab.rows.every((r) => r.evidence))
-        state.sort = { key: "evidence", dir: "desc" };
-      else if (state.sort.key === "evidence") state.sort = DEFAULT_SORT;
-      else state.sort = sortForColumns(state.sort, visibleColumns(tab));
-    }
-    render();
-    $("#tab-" + tab.id).focus();
-  }
-  $("#tabs").addEventListener("click", (e) => {
-    const b = closest(e, ".tab");
-    const tab = TABS.find((tab) => tab.id === b?.dataset.type);
+
+  tabsEl.addEventListener("click", (e) => {
+    const button = closest(e, ".tab");
+    const tab = tabs.find((t) => t.id === button?.dataset.type);
     if (tab) selectTab(tab);
   });
-  $("#tabs").addEventListener("keydown", (e) => {
-    const i = TABS.indexOf(state.tab),
-      last = TABS.length - 1;
+
+  tabsEl.addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(state.tab);
+    const last = tabs.length - 1;
     const to = {
-      ArrowRight: (i + 1) % TABS.length,
-      ArrowLeft: (i + last) % TABS.length,
+      ArrowRight: (i + 1) % tabs.length,
+      ArrowLeft: (i + last) % tabs.length,
       Home: 0,
       End: last,
     }[e.key];
     if (to === undefined) return;
     e.preventDefault();
-    const tab = TABS[to];
+    const tab = tabs[to];
     if (tab) selectTab(tab);
   });
-  $("#facets").addEventListener("change", (e) => {
-    const i = e.target;
-    if (!(i instanceof window.HTMLInputElement)) return;
-    const key = i.dataset.key;
+
+  facetsEl.addEventListener("change", (e) => {
+    const input = e.target;
+    if (!(input instanceof window.HTMLInputElement)) return;
+    const key = input.dataset.key;
     if (!isFacetKey(key)) return;
-    const set = state.filters[key];
-    if (i.checked) set.add(i.value);
-    else set.delete(i.value);
+    if (input.checked) state.filters[key].add(input.value);
+    else state.filters[key].delete(input.value);
     render();
-    [...$("#f-" + key).querySelectorAll<HTMLInputElement>("input")]
-      .find((input) => input.value === i.value)
+    [
+      ...element(document, `#f-${key}`).querySelectorAll<HTMLInputElement>(
+        "input",
+      ),
+    ]
+      .find((el) => el.value === input.value)
       ?.focus();
   });
-  $("#achips").addEventListener("click", (e) => {
-    const b = closest(e, ".achip");
-    if (!b) return;
-    const key = b.dataset.k;
-    if (isFacetKey(key) && b.dataset.v !== undefined)
-      state.filters[key].delete(b.dataset.v);
+
+  achipsEl.addEventListener("click", (e) => {
+    const chip = closest(e, ".achip");
+    if (!chip) return;
+    const key = chip.dataset.k;
+    if (isFacetKey(key) && chip.dataset.v !== undefined)
+      state.filters[key].delete(chip.dataset.v);
     render();
     focusNext("#achips .achip");
   });
-  $("#clear").addEventListener("click", () => {
+
+  clearEl.addEventListener("click", () => {
     state.query = createQuery("");
-    query.value = "";
-    clearFacets();
+    queryInput.value = "";
+    pruneFilters(state.filters, []);
     render();
-    $("#count").focus();
+    countEl.focus();
   });
-  /* On narrow screens the sidebar becomes a bottom sheet (a modal <dialog>) opened by the Filters button, with the
-     live result count on its Show button. The same #facets element moves between the sidebar and the sheet, so its
-     listeners and state stay put. Same breakpoint as styles.css. */
-  {
-    const f = $("#facets"),
-      home = $("#dir"),
-      sheet = element(document, "#sheet", "dialog"),
-      mq = window.matchMedia("(max-width: 880px)");
-    const place = () => {
-      if (mq.matches) $("#sh-body").append(f);
-      else {
-        if (sheet.open) sheet.close();
-        home.prepend(f);
-      }
-    };
-    mq.addEventListener("change", place);
-    place();
-    $("#facet-toggle").addEventListener("click", () => {
-      $("#sh-body").scrollTop = 0;
-      sheet.showModal();
-      document.documentElement.classList.add("modal-open");
-    });
-    sheet.addEventListener("close", () =>
-      document.documentElement.classList.remove("modal-open"),
-    );
-    $("#sh-close").addEventListener("click", () => sheet.close());
-    $("#sh-done").addEventListener("click", () => sheet.close());
-    // A click on the dialog box itself, not its contents, is a click on the backdrop.
-    sheet.addEventListener("click", (e) => {
-      if (e.target === sheet) sheet.close();
-    });
-    $("#sh-clear").addEventListener("click", () => {
-      clearFacets();
-      render();
-      $("#sh-done").focus();
-    });
-  }
-  $(".res thead").addEventListener("click", (e) => {
+
+  element(tableEl, "thead").addEventListener("click", (e) => {
     const th = closest(e, "th[data-sort]");
-    if (!th) return;
-    const k = th.dataset.sort;
-    if (!isSortKey(k)) return;
-    state.sort =
-      state.sort.key === k
-        ? { key: k, dir: state.sort.dir === "asc" ? "desc" : "asc" }
-        : { key: k, dir: defaultSortDir(k) };
+    const key = th?.dataset.sort;
+    if (!th || !isSortKey(key)) return;
+    setSort(toggleSort(state.sort, key));
     renderTable();
-    save();
     element(th, "button", "button").focus();
   });
+
   msort.addEventListener("change", () => {
     const next = mobileSortFor(msort.value);
     if (!next) return;
-    state.sort = next;
+    setSort(next);
     renderTable();
-    save();
   });
-  $("#rows").addEventListener("change", (e) => {
-    const c = closest(e, "[data-pick]");
-    if (!c?.dataset.pick) return;
-    togglePick(c.dataset.pick);
-    const again = document.getElementById(c.id);
-    if (again) again.focus();
+
+  rowsEl.addEventListener("change", (e) => {
+    const checkbox = closest(e, "[data-pick]");
+    if (!checkbox?.dataset.pick) return;
+    togglePick(checkbox.dataset.pick);
+    document.getElementById(checkbox.id)?.focus();
   });
-  $("#rows").addEventListener("click", (e) => {
-    const b = closest(e, "[data-open]");
-    if (b?.dataset.open) {
-      lastFocus = b;
-      openItem(b.dataset.open);
-    }
+
+  rowsEl.addEventListener("click", (e) => {
+    const button = closest(e, "[data-open]");
+    if (button?.dataset.open) drawer.openItem(button.dataset.open, button);
   });
-  $("#d-body").addEventListener("click", (e) => {
-    const cp = closest(e, "[data-copy]");
-    if (cp?.dataset.copy) {
-      const t = cp.dataset.copy,
-        email = cp.previousElementSibling;
-      const done = () => {
-        cp.textContent = "Copied";
-        announce("Copied " + t);
-        window.setTimeout(() => {
-          cp.textContent = "Copy";
-        }, 1400);
-      };
-      const fallback = () => {
-        selectText(email);
-        announce("Address selected; press Ctrl+C or Command+C to copy");
-      };
-      try {
-        navigator.clipboard.writeText(t).then(done, fallback);
-      } catch {
-        fallback();
-      }
-      return;
-    }
-    const o = closest(e, "[data-open]");
-    if (o?.dataset.open) {
-      openItem(o.dataset.open);
-      return;
-    }
-    const t = closest(e, "[data-pick-toggle]");
-    if (t?.dataset.pickToggle) {
-      const id = t.dataset.pickToggle,
-        was = picked.has(id);
-      togglePick(id);
-      t.textContent = compareButtonLabel(picked.has(id));
-      t.focus();
-      announce(
-        picked.has(id)
-          ? "Added to comparison"
-          : was
-            ? "Removed from comparison"
-            : "Comparison is full: remove one of the 4 first",
-      );
-    }
-  });
-  $("#picks").addEventListener("click", (e) => {
-    const b = closest(e, "[data-unpick]");
-    if (!b?.dataset.unpick) return;
-    togglePick(b.dataset.unpick);
+
+  picksEl.addEventListener("click", (e) => {
+    const button = closest(e, "[data-unpick]");
+    if (!button?.dataset.unpick) return;
+    togglePick(button.dataset.unpick);
     focusNext("#picks [data-unpick]");
   });
-  $("#tray-clear").addEventListener("click", () => {
+
+  element(document, "#tray-clear", "button").addEventListener("click", () => {
     picked.clear();
     renderTable();
     renderTray();
-    $("#count").focus();
+    countEl.focus();
   });
-  $("#tray-go").addEventListener("click", () => {
-    lastFocus = $("#tray-go");
-    openCompare();
-  });
-  $("#d-close").addEventListener("click", closeDrawer);
-  $("#scrim").addEventListener("click", closeDrawer);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("#drawer").hidden) closeDrawer();
-    if (e.key === "Tab" && !$("#drawer").hidden) {
-      const f = [
-        ...$("#drawer").querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter((x) => x.offsetParent !== null);
-      if (!f.length) return;
-      if (e.shiftKey && document.activeElement === f[0]) {
-        e.preventDefault();
-        f.at(-1)?.focus();
-      } else if (!e.shiftKey && document.activeElement === f.at(-1)) {
-        e.preventDefault();
-        f[0]?.focus();
-      }
-    }
-  });
-  /* Theme: follow the OS unless the reader (or the host page) has set data-theme on <html>. */
-  const root = document.documentElement,
-    darkMQ = window.matchMedia("(prefers-color-scheme: dark)");
-  const isDark = () => {
-    const t = root.getAttribute("data-theme");
-    return t === "dark" || (t !== "light" && darkMQ.matches);
-  };
-  const syncThemeBtn = () =>
-    $("#theme").setAttribute("aria-pressed", String(isDark()));
-  $("#theme").addEventListener("click", () => {
-    const next = isDark() ? "light" : "dark";
-    root.setAttribute("data-theme", next);
-    try {
-      window.localStorage.setItem(THEME_KEY, next);
-    } catch {
-      /* storage unavailable */
-    }
-  });
-  darkMQ.addEventListener("change", syncThemeBtn);
-  const themeObserver = new MutationObserver(syncThemeBtn);
-  themeObserver.observe(root, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-  syncThemeBtn();
-  const fromHash = () => {
-    const id = location.hash.slice(1);
-    if (id) openItem(id);
-    else if (!$("#drawer").hidden) closeDrawer();
-  };
-  window.addEventListener("hashchange", fromHash);
+
+  trayGoEl.addEventListener("click", () => drawer.openCompare(trayGoEl));
+
   render();
-  fromHash();
+  drawer.syncFromHash();
 }

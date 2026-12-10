@@ -4,14 +4,12 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
-import { type ChildProcess, execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { type ChildProcess, fork } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { SITE_FILES, type SiteFile } from "./build.ts";
 
-const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
+const root = resolve(import.meta.dirname, "..");
 const NOT_FOUND = new Set<unknown>(["ENOENT", "ENOTDIR", "EISDIR"]);
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -21,6 +19,18 @@ const types: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
 };
+
+function isSiteFile(rel: string): rel is SiteFile {
+  return SITE_FILES.some((file) => file === rel);
+}
+
+function isSiteBundle(value: unknown): value is Record<SiteFile, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    SITE_FILES.every((name) => typeof Reflect.get(value, name) === "string")
+  );
+}
 
 function decodePath(rawUrl: string | undefined): string | null {
   try {
@@ -33,54 +43,67 @@ function decodePath(rawUrl: string | undefined): string | null {
   }
 }
 
-export function createPreviewServer(
-  baseArg = ".",
-  scratchParent = tmpdir(),
-): { server: Server; close: () => Promise<void> } {
+export function createPreviewServer(baseArg = "."): {
+  server: Server;
+  close: () => Promise<void>;
+} {
   const base = resolve(root, baseArg);
-  // From the repository root, requests are served from a scratch build folder so edits take
-  // effect on reload and repo files are never exposed. Each build runs in a fresh Node
-  // process so ESM caching of content/ and src/ cannot serve stale data. Concurrent requests
-  // share an in-flight build.
-  let builtDir: string | undefined;
+  // From the repository root, requests are built in memory via a forked Node process so
+  // edits take effect on reload, ESM caching cannot serve stale data, and repo files are
+  // never exposed. Concurrent requests share an in-flight build.
   let activeBuild: ChildProcess | undefined;
-  let building: Promise<string> | undefined;
+  let building: Promise<Record<SiteFile, string>> | undefined;
   let closing: Promise<void> | undefined;
 
-  function cleanup() {
-    process.off("exit", cleanup);
-    activeBuild?.kill("SIGTERM");
-    activeBuild = undefined;
-    if (!builtDir) return;
-    rmSync(builtDir, { recursive: true, force: true });
-    builtDir = undefined;
-  }
-
-  function build(): Promise<string> {
+  function build(): Promise<Record<SiteFile, string>> {
     if (closing) return Promise.reject(new Error("Preview server is closing"));
-    if (!builtDir) {
-      builtDir = mkdtempSync(join(scratchParent, "directory-preview-"));
-      process.on("exit", cleanup);
-    }
-    const dir = builtDir;
-    building ??= new Promise<string>((resolveBuild, rejectBuild) => {
-      activeBuild = execFile(
-        process.execPath,
-        [...process.execArgv, join(root, "scripts/build.ts"), dir],
-        { cwd: root },
-        (error) => {
+    building ??= new Promise<Record<SiteFile, string>>(
+      (resolveBuild, rejectBuild) => {
+        const child = fork(join(root, "scripts/build.ts"), ["--ipc"], {
+          cwd: root,
+          stdio: ["ignore", "ignore", "pipe", "ipc"],
+        });
+        activeBuild = child;
+        let files: Record<SiteFile, string> | undefined;
+        let stderr = "";
+        let settled = false;
+
+        function finish(callback: () => void) {
+          if (settled) return;
+          settled = true;
           activeBuild = undefined;
           building = undefined;
-          if (error) {
-            rejectBuild(
-              error instanceof Error ? error : new Error(error.message),
-            );
-          } else {
-            resolveBuild(dir);
-          }
-        },
-      );
-    });
+          callback();
+        }
+
+        child.stderr?.setEncoding("utf8");
+        child.stderr?.on("data", (chunk: string) => {
+          stderr += chunk;
+        });
+        child.on("message", (message: unknown) => {
+          if (isSiteBundle(message)) files = message;
+        });
+        child.once("error", (error) => {
+          finish(() => rejectBuild(error));
+        });
+        child.once("close", (code, signal) => {
+          finish(() => {
+            if (code === 0 && files) {
+              resolveBuild(files);
+            } else {
+              const detail =
+                stderr.trim() ||
+                (signal
+                  ? `terminated by ${signal}`
+                  : code !== 0
+                    ? `exited with code ${String(code)}`
+                    : "did not send site files");
+              rejectBuild(new Error(`Preview build failed: ${detail}`));
+            }
+          });
+        });
+      },
+    );
     return building;
   }
 
@@ -103,14 +126,24 @@ export function createPreviewServer(
       res.writeHead(404).end("Not found");
       return;
     }
-    const dir = base === root ? await build() : base;
-    if (closing) return;
-    const file = join(dir, rel);
-    const body = await readFile(file);
-    if (closing) return;
+    let body: string | Buffer;
+    if (base === root) {
+      if (!isSiteFile(rel)) {
+        res.writeHead(404).end("Not found");
+        return;
+      }
+      const files = await build();
+      body = files[rel];
+    } else {
+      body = await readFile(join(base, rel));
+    }
+    if (closing) {
+      res.destroy();
+      return;
+    }
     res
       .writeHead(200, {
-        "content-type": types[extname(file)] ?? "application/octet-stream",
+        "content-type": types[extname(rel)] ?? "application/octet-stream",
         "cache-control": "no-store",
       })
       .end(body);
@@ -149,7 +182,7 @@ export function createPreviewServer(
         await serverClose;
       } finally {
         await buildDone;
-        cleanup();
+        activeBuild = undefined;
       }
     })();
     return closing;
@@ -166,7 +199,9 @@ if (import.meta.main) {
   function shutdown(code: number) {
     if (shuttingDown) return;
     shuttingDown = true;
-    void close().finally(() => process.exit(code));
+    void close()
+      .catch(() => {})
+      .finally(() => process.exit(code));
   }
   process.on("SIGINT", () => shutdown(130));
   process.on("SIGTERM", () => shutdown(143));

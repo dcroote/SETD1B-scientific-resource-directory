@@ -3,20 +3,21 @@ import { APPLICATIONS, type ApplicationEvidence } from "./evidence.ts";
 import { html, joinHtml, type Html, type HtmlValue } from "./html.ts";
 import {
   accessFor,
-  displayTitle,
-  isExperimentalModel,
+  pluralize,
+  rridUrl,
   shortCitation,
+  speciesNote,
   strip,
-  TYPE_LABEL,
   typeLabel,
-  type DirectoryRow,
 } from "./presentation.ts";
-import type { Antibody, Contact, Paper } from "./types.ts";
+import type { Contact, Resource, ResourceOf } from "./types.ts";
+import { displayTitle, externalLink, typeBadge } from "./ui.ts";
 
 interface Cell {
-  html: Html;
-  cls?: string;
+  readonly html: Html;
+  readonly cls?: string;
 }
+
 function applicationCell(use?: ApplicationEvidence): Cell {
   if (!use) return { html: html`` };
   switch (use.level) {
@@ -30,113 +31,123 @@ function applicationCell(use?: ApplicationEvidence): Cell {
       return { html: html`No`, cls: "no" };
   }
 }
-function comparisonRow(label: string, cells: Cell[]): Html {
+
+function comparisonRow(label: string, cells: readonly Cell[]): Html {
   if (cells.every((cell) => !cell.html.markup)) return html``;
   const shown = cells.map((cell) =>
     cell.html.markup ? cell : { ...cell, html: html`—` },
   );
   const different =
     new Set(shown.map((cell) => strip(cell.html.markup))).size > 1;
-  return html`<tr class="${different ? "diff" : ""}"><th scope="row">${label}</th>${shown.map(
-    (cell) => html`<td class="${cell.cls ?? ""}">${cell.html}</td>`,
-  )}</tr>`;
+  const cellsHtml = shown.map((cell) =>
+    cell.cls
+      ? html`<td class="${cell.cls}">${cell.html}</td>`
+      : html`<td>${cell.html}</td>`,
+  );
+  const content = html`<th scope="row">${label}</th>${cellsHtml}`;
+  return different
+    ? html`<tr class="diff">${content}</tr>`
+    : html`<tr>${content}</tr>`;
 }
-function authors(p: Paper) {
-  if (p.authors.length <= 2) return p.authors.join(", ") || p.au;
-  return `${p.authors[0] ?? p.au}, …, ${p.authors.at(-1) ?? p.au}`;
-}
-function contactNames(contacts?: Contact[]) {
+
+function contactNames(contacts?: readonly Contact[]) {
   return contacts?.map(([name]) => name).join(", ");
 }
 
-export function comparisonHtml(items: DirectoryRow[], catalog: Catalog): Html {
+export function comparisonHtml(
+  items: readonly Resource[],
+  catalog: Catalog,
+): Html {
   const rows: Html[] = [];
-  function field(label: string, value: (r: DirectoryRow) => HtmlValue) {
-    rows.push(
-      comparisonRow(
-        label,
-        items.map((r) => ({ html: html`${value(r)}` })),
-      ),
-    );
+  const hasAntibody = items.some((r) => r.type === "antibody");
+
+  function cellField(label: string, value: (r: Resource) => Cell): void {
+    rows.push(comparisonRow(label, items.map(value)));
   }
+
+  function field(label: string, value: (r: Resource) => HtmlValue): void {
+    cellField(label, (r) => ({ html: html`${value(r)}` }));
+  }
+
+  const paperField = (
+    label: string,
+    value: (p: ResourceOf<"paper">) => HtmlValue,
+  ) => field(label, (r) => r.type === "paper" && value(r));
+
+  const antibodyField = (
+    label: string,
+    value: (a: ResourceOf<"antibody">) => HtmlValue,
+  ) => field(label, (r) => r.type === "antibody" && value(r));
+
   field("Type", typeLabel);
   field("How to get it", (r) => accessFor(r)?.name);
   field("Research area", (r) =>
     r.areas.map((id) => catalog.area(id).short).join(", "),
   );
   field("Year", (r) => r.year);
-  if (items.some((r) => r.type === "paper")) {
-    const paperField = (label: string, value: (p: Paper) => HtmlValue) =>
-      field(label, (r) => r.type === "paper" && value(r));
-    paperField("Authors", authors);
-    paperField("Journal", (p) => (p.jr ? html`<i>${p.jr}</i>` : ""));
-    paperField("PMID", (p) =>
-      p.pmid !== null ? html`<span class="mono">${p.pmid}</span>` : "",
-    );
-    paperField("Individuals reported", (p) => p.nrep);
-    paperField("Institution", (p) => p.inst);
-    paperField("Corresponding author", (p) => contactNames(p.contacts));
-  }
-  if (items.some(isExperimentalModel)) {
-    field("What it is", (r) => isExperimentalModel(r) && r.what);
-    field("Described in", (r) =>
-      joinHtml(r.refs.map(catalog.citation).map(shortCitation), ", "),
-    );
-  }
-  field(
-    "Species",
-    (r) =>
-      r.species.length > 0 &&
-      r.species.join(", ") + (r.type === "antibody" ? " (reactivity)" : ""),
+
+  paperField("Authors", ({ authors, au }) =>
+    !authors.length
+      ? au
+      : authors.length <= 2
+        ? authors.join(", ")
+        : `${authors[0] ?? au}, …, ${authors.at(-1) ?? au}`,
   );
+  paperField("Journal", (p) => html`<i>${p.jr}</i>`);
+  paperField(
+    "PMID / DOI",
+    (p) =>
+      html`<span class="mono">${p.pmid === undefined ? `DOI ${p.doi}` : `PMID ${p.pmid}`}</span>`,
+  );
+  paperField("Individuals reported", (p) => p.nrep);
+  paperField("Institution", (p) => p.inst);
+  paperField("Corresponding author", (p) => contactNames(p.contacts));
+
+  field("What it is", (r) => "what" in r && r.what);
+  field("Described in", (r) =>
+    joinHtml(r.refs.map(catalog.citation).map(shortCitation), ", "),
+  );
+  field("Species", (r) => {
+    if (!r.species.length) return false;
+    const note = speciesNote(r);
+    return r.species.join(", ") + (note ? ` (${note})` : "");
+  });
   field("Evidence of use", (r) => r.evidence?.label);
   field(
     "Verified in full text",
     ({ evidence }) =>
       evidence &&
-      `${evidence.verifiedCount} of ${evidence.eligibleCount} eligible ${evidence.eligibleCount === 1 ? "use" : "uses"}`,
+      `${evidence.verifiedCount} of ${pluralize(evidence.eligibleCount, "eligible use")}`,
   );
   field("Labs using it", (r) => r.evidence?.labs.join("; "));
-  if (items.some((r) => r.type === "antibody")) {
-    const antibodyField = (label: string, value: (a: Antibody) => HtmlValue) =>
-      field(label, (r) => r.type === "antibody" && value(r));
-    antibodyField("Brand", (a) => a.brand);
-    antibodyField("Host", (a) => a.host);
-    antibodyField("Reacts with", (a) => a.react);
-    antibodyField("RRID", (a) =>
-      a.rrid ? html`<span class="mono">RRID:${a.rrid}</span>` : "",
-    );
+
+  antibodyField("Brand", (a) => a.brand);
+  antibodyField("Host", (a) => a.host);
+  antibodyField("Reacts with", (a) => a.react);
+  antibodyField(
+    "RRID",
+    (a) => a.rrid && externalLink(rridUrl(a.rrid), `RRID:${a.rrid}`, "mono"),
+  );
+  if (hasAntibody) {
     for (const app of APPLICATIONS) {
-      rows.push(
-        comparisonRow(
-          app,
-          items.map((r) =>
-            applicationCell(
-              r.evidence?.applications.find((use) => use.app === app),
-            ),
-          ),
+      cellField(app, (r) =>
+        applicationCell(
+          r.evidence?.applications.find((use) => use.app === app),
         ),
       );
     }
   }
-  field(
-    "Details",
-    (r) =>
-      r.type !== "paper" &&
-      r.type !== "antibody" &&
-      !isExperimentalModel(r) &&
-      r.what,
-  );
+
   field("Contact", (r) => r.type === "patient" && contactNames(r.contacts));
-  field("Source", (r) =>
-    r.url
-      ? html`<a href="${r.url}" target="_blank" rel="noopener">Open</a>`
-      : "",
-  );
-  return html`<h2 id="d-title">Comparing ${items.length} resources</h2>
-    <p class="cmpnote">Rows marked ● differ between the selected resources. For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means the use is attributed but not confirmed; <strong>Vendor-listed</strong> is the vendor’s claim only.</p>
-    <div class="cmpwrap"><table class="cmp"><thead><tr><th scope="col"><span class="sr">Attribute</span></th>${items.map(
-      (r) =>
-        html`<th scope="col"><span class="typelabel t-${r.type}">${TYPE_LABEL[r.type]}</span><br>${displayTitle(r)}</th>`,
+  field("Source", (r) => r.url && externalLink(r.url, "Open"));
+
+  return html`<h2 id="d-title">Comparing ${pluralize(items.length, "resource")}</h2>
+    <p class="cmpnote">Rows marked ● differ between the selected resources.${
+      hasAntibody
+        ? html` For each application: <strong>Published</strong> means a paper’s full text confirms that use; <strong>Reported</strong> means the use is attributed but not confirmed; <strong>Vendor-listed</strong> is the vendor’s claim only.`
+        : ""
+    }</p>
+    <div class="scroll-x"><table class="cmp"><thead><tr><th scope="col"><span class="sr">Attribute</span></th>${items.map(
+      (r) => html`<th scope="col">${typeBadge(r)}<br>${displayTitle(r)}</th>`,
     )}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }

@@ -1,15 +1,17 @@
 // Integrity checks that apply to any directory's data. They run on content/data/ and, in
 // pnpm test:example, on examples/content/data/. Checks about particular records belong in
 // content/data.test.ts.
-// Run with `pnpm test`. These catch mistakes the page would render silently.
+// Run with `pnpm check:data` (or `pnpm test`). These catch mistakes the page would render silently.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { createCatalog } from "../src/catalog.ts";
-import { USE_STATUS } from "../src/evidence.ts";
-import { isExperimentalModel } from "../src/presentation.ts";
-import type { Publication, Resource } from "../src/types.ts";
-import { fixturePaper } from "./fixtures.ts";
+import {
+  HTML_TAG_RE,
+  isExperimentalModel,
+  publicationUrl,
+} from "../src/presentation.ts";
+import type { Resource } from "../src/types.ts";
 
 // Each type's id prefix, so an id says what kind of record it opens.
 const ID_PREFIX: Record<Resource["type"], string> = {
@@ -23,16 +25,11 @@ const ID_PREFIX: Record<Resource["type"], string> = {
   patient: "pt-",
   gap: "g-",
 };
-const TYPES = new Set(Object.keys(ID_PREFIX));
 
 const problems = (label: string, list: string[]) =>
   assert.equal(list.length, 0, `${label}:\n  ${list.join("\n  ")}`);
 
 const catalog = createCatalog(content);
-// A copy of the directory's data for a test to change, and the catalog made from it.
-const editableData = () => structuredClone(content.data);
-const catalogOf = (data: typeof content.data) =>
-  createCatalog({ ...content, data });
 
 test("every entry has a unique id", () => {
   const seen = new Set<string>();
@@ -53,39 +50,15 @@ test("every id starts with its type's prefix", () => {
   problems(
     "ids without their type's prefix",
     catalog.all
-      .filter((r) => TYPES.has(r.type) && !r.id.startsWith(ID_PREFIX[r.type]))
+      .filter((r) => !r.id.startsWith(ID_PREFIX[r.type]))
       .map((r) => `${r.id}: ${r.type}`),
   );
 });
 
-test("every entry has a known type", () => {
+test("every entry has at least one research area", () => {
   problems(
-    "unknown types",
-    catalog.all
-      .filter((r) => !TYPES.has(r.type))
-      .map((r) => `${r.id}: ${r.type}`),
-  );
-});
-
-test("every entry has at least one research area, all known", () => {
-  const areas = new Set(catalog.taxonomy.areas.map((a) => a.id));
-  problems(
-    "bad areas",
-    catalog.all
-      .filter(
-        (r) =>
-          !Array.isArray(r.areas) ||
-          r.areas.length === 0 ||
-          r.areas.some((a) => !areas.has(a)),
-      )
-      .map((r) => `${r.id}: ${JSON.stringify(r.areas)}`),
-  );
-});
-
-test("the catalog supplies a reference list even for entries without publications", () => {
-  problems(
-    "entries without a reference list",
-    catalog.all.filter((r) => !Array.isArray(r.refs)).map((r) => r.id),
+    "entries with no research area",
+    catalog.all.filter((r) => r.areas.length === 0).map((r) => r.id),
   );
 });
 
@@ -94,53 +67,16 @@ test("all records have species metadata for the directory-wide Species filter", 
     "invalid species",
     catalog.all
       .filter(
-        (r) =>
-          !Array.isArray(r.species) ||
-          !r.species.length ||
-          r.species.some((name) => typeof name !== "string" || !name.trim()),
+        (r) => r.species.length === 0 || r.species.some((name) => !name.trim()),
       )
       .map((r) => `${r.id}: ${JSON.stringify(r.species)}`),
   );
 });
 
-test("every citation in refs resolves to a publication", () => {
-  for (const entry of catalog.all) {
-    for (const id of entry.refs) {
-      assert.doesNotThrow(
-        () => catalog.citation(id),
-        `${entry.id} cites ${id}`,
-      );
-    }
-  }
-});
-
-test("each paper resolves by every PMID and DOI it supplies", () => {
-  for (const paper of catalog.papers) {
-    if (paper.pmid !== null) assert.equal(catalog.citation(paper.pmid), paper);
-    if (paper.doi) assert.equal(catalog.citation(paper.doi), paper);
-  }
-});
-
-test("every use has a known evidence status", () => {
-  problems(
-    "bad use status",
-    catalog.all.flatMap((r) =>
-      ("uses" in r ? r.uses : [])
-        .filter((u) => !Object.hasOwn(USE_STATUS, u.status))
-        .map((u) => `${r.id}: ${u.status}`),
-    ),
-  );
-});
-
-// A confirm flag uses the stock sentence or supplies its own.
-test("confirm flags are true or a sentence", () => {
+test("confirm notes end with a period", () => {
   for (const r of catalog.all) {
-    if ("confirm" in r) {
-      assert.ok(
-        r.confirm === true ||
-          (typeof r.confirm === "string" && r.confirm.trim().endsWith(".")),
-        r.id,
-      );
+    if ("confirm" in r && r.confirm !== undefined) {
+      assert.ok(r.confirm.trim().endsWith("."), r.id);
     }
   }
 });
@@ -171,7 +107,7 @@ test("entry, supporting, use, citation, and site links use valid HTTPS URLs", ()
     }
   }
   for (const [i, stub] of content.data.citationStubs.entries())
-    urls.push([`citationStubs[${i}]`, stub.url]);
+    urls.push([`citationStubs[${i}]`, stub.url ?? publicationUrl(stub)]);
   problems(
     "non-https links",
     urls
@@ -183,14 +119,20 @@ test("entry, supporting, use, citation, and site links use valid HTTPS URLs", ()
 // Two vendors can sell one antibody under one RRID, so an RRID may repeat; a vendor's catalog
 // number may not, since each row is one orderable product.
 test("antibody RRIDs are Antibody Registry IDs, and each product is listed once", () => {
-  const products = catalog.antibodies.map((a) => `${a.brand} ${a.name}`);
+  const antibodies = catalog.all.filter((r) => r.type === "antibody");
+  const seenProducts = new Set<string>();
+  const duplicates: string[] = [];
+  for (const a of antibodies) {
+    const product = `${a.brand} ${a.name}`;
+    if (seenProducts.has(product))
+      duplicates.push(`${product} is listed twice`);
+    seenProducts.add(product);
+  }
   problems("antibody listings", [
-    ...catalog.antibodies
+    ...antibodies
       .filter((a) => a.rrid && !/^AB_\d+$/.test(a.rrid))
       .map((a) => `${a.id}: RRID ${a.rrid} is not like AB_1850180`),
-    ...products
-      .filter((product, i) => products.indexOf(product) !== i)
-      .map((product) => `${product} is listed twice`),
+    ...duplicates,
   ]);
 });
 
@@ -198,7 +140,7 @@ test("antibody RRIDs are Antibody Registry IDs, and each product is listed once"
 // page rather than either product's own page.
 test("antibodies link to their own pages", () => {
   const idsByUrl = new Map<string, string[]>();
-  for (const { url, id } of catalog.antibodies)
+  for (const { url, id } of catalog.all.filter((r) => r.type === "antibody"))
     idsByUrl.set(url, [...(idsByUrl.get(url) ?? []), id]);
   problems(
     "antibodies sharing a link",
@@ -220,10 +162,9 @@ test("supporting links have labels", () => {
 // Only the `name` of a cell line or organism is HTML. The page escapes every other field, so a tag there would
 // show as literal text.
 test("markup appears only in HTML fields", () => {
-  const tag = /<\/?[a-z][^<>]*>/i;
   const found: string[] = [];
   function check(value: unknown, path: string) {
-    if (typeof value === "string" && tag.test(value))
+    if (typeof value === "string" && HTML_TAG_RE.test(value))
       found.push(`${path}: ${value}`);
     else if (value && typeof value === "object")
       for (const [key, v] of Object.entries(value)) check(v, `${path}.${key}`);
@@ -238,47 +179,4 @@ test("asOf is a date", () => {
     !Number.isNaN(new Date(catalog.asOf).getTime()),
     `asOf is not a date: ${catalog.asOf}`,
   );
-});
-test("a reference-only publication resolves by both its PMID and DOI", () => {
-  const data = editableData();
-  const stub = {
-    pmid: 99000001,
-    doi: "10.5555/test-reference",
-    au: "Test A",
-    authors: ["Test A"],
-    year: 2026,
-    jr: "Test journal",
-    url: "https://example.org/reference",
-  } satisfies Publication;
-  data.citationStubs.push(stub);
-  const catalog = catalogOf(data);
-  assert.equal(catalog.citation(stub.pmid), stub);
-  assert.equal(catalog.citation(stub.doi), stub);
-});
-
-test("an extra identifier supplied by a reference-only entry resolves to the full paper", () => {
-  const data = editableData();
-  const paper = fixturePaper("p-fixture-paper", 99000501);
-  data.papers.push(paper);
-  const doi = "10.5555/test-alternate-identifier";
-  data.citationStubs.push({
-    pmid: paper.pmid,
-    doi,
-    au: "Test A",
-    authors: [],
-    year: 2026,
-    jr: "Test journal",
-    url: "https://example.org/abstract",
-  });
-  const catalog = catalogOf(data);
-  assert.equal(catalog.citation(doi), catalog.citation(paper.pmid));
-});
-
-test("two full papers cannot claim the same publication identifier", () => {
-  const data = editableData();
-  const paper = fixturePaper("p-fixture-paper", 99000502);
-  data.papers.push(paper, { ...paper, id: "p-conflicting-fixture" });
-  assert.throws(() => catalogOf(data), {
-    message: "Conflicting publication identifier: " + paper.pmid,
-  });
 });

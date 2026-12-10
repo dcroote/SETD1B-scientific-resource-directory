@@ -1,6 +1,8 @@
 /* How this directory sorts its records. The ids here become the allowed values in the
    data files (`areas`, `group`, `rclass`), so TypeScript flags any record that uses an id
    not listed below. */
+import type { TaxonomyShape } from "../src/types.ts";
+
 export const taxonomy = {
   // Research areas, shown as the Research area filter and as chips on each row.
   areas: [
@@ -19,13 +21,6 @@ export const taxonomy = {
     { id: "mechanism", name: "Complex & mechanism", short: "Mechanism" },
     { id: "tools", name: "Tools", short: "Tools" },
   ],
-  // Finer-grained ids curators may also use in `areas`, and the area each is filed under.
-  areaAliases: {
-    germline: "devrepro",
-    embryo: "devrepro",
-    blood: "bloodstress",
-    stress: "bloodstress",
-  },
   /* Paper groups. `clinical` papers describe people: they appear as clinical reports and
      their species is Human. Other papers appear as lab studies and list the species they
      studied. */
@@ -43,4 +38,4 @@ export const taxonomy = {
     insitu: "In situ probes",
     other: "Control lysates",
   },
-} as const;
+} as const satisfies TaxonomyShape;

@@ -1,7 +1,6 @@
 // End-to-end tests for scripts/build.ts and scripts/serve.ts.
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { readdirSync, watch } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { get as httpGet, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
@@ -9,14 +8,13 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { DATA_FILE, LLMS_FILE } from "./agent-files.ts";
 import { SITE_FILES } from "./build.ts";
 import { createPreviewServer } from "./serve.ts";
 
 const execFileAsync = promisify(execFile);
-const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
+const root = resolve(import.meta.dirname, "..");
 
 async function tempDir(t: TestContext, prefix: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), prefix));
@@ -24,12 +22,8 @@ async function tempDir(t: TestContext, prefix: string): Promise<string> {
   return dir;
 }
 
-async function startServer(
-  t: TestContext,
-  baseArg: string,
-  scratchParent: string,
-) {
-  const { server, close } = createPreviewServer(baseArg, scratchParent);
+async function startServer(t: TestContext, baseArg = ".") {
+  const { server, close } = createPreviewServer(baseArg);
   t.after(close);
   await new Promise<void>((resolveListen, rejectListen) => {
     server.once("error", rejectListen);
@@ -57,14 +51,8 @@ async function rawGet(port: number, path: string) {
   return { status: res.statusCode ?? 0, body: await text(res) };
 }
 
-async function spawnServe(t: TestContext, scratch: string) {
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    PORT: "0",
-    TMPDIR: scratch,
-    TMP: scratch,
-    TEMP: scratch,
-  };
+async function spawnServe(t: TestContext) {
+  const env: NodeJS.ProcessEnv = { ...process.env, PORT: "0" };
   delete env.HOST;
 
   const child = spawn(
@@ -140,10 +128,10 @@ test("build.ts CLI writes site files to relative and absolute paths containing #
         await Promise.all(
           SITE_FILES.map(async (name) => {
             const file = join(expectedDir, name);
-            const content = await readFile(file, "utf8");
-            assert.ok(content.length > 0, `${name} is non-empty`);
+            const body = await readFile(file, "utf8");
+            assert.ok(body.length > 0, `${name} is non-empty`);
             assert.ok(stdout.includes(file), `stdout mentions ${file}`);
-            return [name, content] as const;
+            return [name, body] as const;
           }),
         ),
       );
@@ -155,28 +143,27 @@ test("build.ts CLI writes site files to relative and absolute paths containing #
 });
 
 test("serve.ts serves a static directory while rejecting traversal, dotfiles, directories, and malformed URLs", async (t) => {
-  const tmp = await tempDir(t, "directory-serve-test-");
-  const siteDir = join(tmp, "site");
-  const scratch = join(tmp, "scratch");
+  const siteDir = await tempDir(t, "directory-serve-test-");
+  const parentSecret = join(siteDir, "secret.txt");
+  const subSite = join(siteDir, "site");
   await Promise.all(
-    [
-      scratch,
-      ...["sub", ".git", "empty-dir"].map((dir) => join(siteDir, dir)),
-    ].map((dir) => mkdir(dir, { recursive: true })),
+    ["sub", ".git", "empty-dir"].map((dir) =>
+      mkdir(join(subSite, dir), { recursive: true }),
+    ),
   );
-  await Promise.all(
-    Object.entries({
-      "../secret.txt": "top secret\n",
+  await Promise.all([
+    writeFile(parentSecret, "top secret\n"),
+    ...Object.entries({
       "index.html": "<h1>ok</h1>\n",
       "hello.txt": "hello world\n",
       "sub/index.html": "<p>sub</p>\n",
       ".env": "SECRET=1\n",
       ".git/config": "[core]\n",
       "sub/.hidden": "hidden\n",
-    }).map(([rel, body]) => writeFile(join(siteDir, rel), body)),
-  );
+    }).map(([rel, body]) => writeFile(join(subSite, rel), body)),
+  ]);
 
-  const { baseUrl, port } = await startServer(t, siteDir, scratch);
+  const { baseUrl, port } = await startServer(t, subSite);
 
   const indexRes = await fetch(`${baseUrl}/`);
   assert.equal(indexRes.status, 200);
@@ -231,40 +218,38 @@ test("serve.ts serves a static directory while rejecting traversal, dotfiles, di
     const res = await fetch(`${baseUrl}${badUrl}`);
     assert.equal(res.status, 400, badUrl);
   }
-
-  assert.deepEqual(readdirSync(scratch), []);
 });
 
-test("serve.ts from the repo root builds lazily into a scratch dir, hides repo files, and cleans up on close", async (t) => {
-  const scratch = await tempDir(t, "directory-preview-test-");
-  const exitListenersBefore = process.listenerCount("exit");
-  const { baseUrl, close } = await startServer(t, ".", scratch);
+test("serve.ts from the repo root rejects non-site paths early and serves in-memory builds", async (t) => {
+  const { baseUrl } = await startServer(t, ".");
 
-  // Rejected requests do not trigger a build or create a scratch directory.
+  // Non-site, malformed, traversal, and dotfile paths fail immediately without building.
   assert.equal((await fetch(`${baseUrl}/%E0%A4%A`)).status, 400);
   assert.equal((await fetch(`${baseUrl}/..%2fpackage.json`)).status, 403);
-  assert.equal((await fetch(`${baseUrl}/.git/config`)).status, 404);
-  assert.deepEqual(readdirSync(scratch), []);
+  for (const path of [
+    "/.git/config",
+    "/favicon.ico",
+    "/robots.txt",
+    "/package.json",
+    "/src/app.ts",
+  ]) {
+    assert.equal((await fetch(`${baseUrl}${path}`)).status, 404, path);
+  }
 
-  const indexRes = await fetch(`${baseUrl}/`);
+  // Concurrent requests for site files coalesce onto one in-memory IPC build.
+  const [indexRes, dataRes, llmsRes] = await Promise.all([
+    fetch(`${baseUrl}/`),
+    fetch(`${baseUrl}/${DATA_FILE}`),
+    fetch(`${baseUrl}/${LLMS_FILE}`),
+  ]);
+
   assert.equal(indexRes.status, 200);
   assert.equal(
     indexRes.headers.get("content-type"),
     "text/html; charset=utf-8",
   );
+  assert.equal(indexRes.headers.get("cache-control"), "no-store");
   assert.ok((await indexRes.text()).includes("</html>"));
-
-  const created = readdirSync(scratch);
-  assert.equal(created.length, 1);
-  assert.match(created[0] ?? "", /^directory-preview-/);
-
-  const [dataRes, llmsRes, pkgRes, gitRes, appRes] = await Promise.all([
-    fetch(`${baseUrl}/${DATA_FILE}`),
-    fetch(`${baseUrl}/${LLMS_FILE}`),
-    fetch(`${baseUrl}/package.json`),
-    fetch(`${baseUrl}/.git/config`),
-    fetch(`${baseUrl}/src/app.ts`),
-  ]);
 
   assert.equal(dataRes.status, 200);
   assert.equal(
@@ -279,100 +264,50 @@ test("serve.ts from the repo root builds lazily into a scratch dir, hides repo f
     "text/plain; charset=utf-8",
   );
   assert.ok((await llmsRes.text()).startsWith("# "));
-
-  assert.equal(pkgRes.status, 404);
-  assert.equal(gitRes.status, 404);
-  assert.equal(appRes.status, 404);
-
-  await close();
-  assert.deepEqual(readdirSync(scratch), []);
-  assert.equal(process.listenerCount("exit"), exitListenersBefore);
 });
 
-test("serve.ts CLI binds to 127.0.0.1 by default and removes its scratch dir on SIGINT and SIGTERM", async (t) => {
+test("serve.ts CLI binds to 127.0.0.1 by default and exits cleanly on SIGINT and SIGTERM", async (t) => {
   const signals: { signal: NodeJS.Signals; expectedCode: number }[] = [
     { signal: "SIGINT", expectedCode: 130 },
     { signal: "SIGTERM", expectedCode: 143 },
   ];
   await Promise.all(
     signals.map(async ({ signal, expectedCode }) => {
-      const scratch = await tempDir(t, `directory-cli-${signal}-`);
-      const cli = await spawnServe(t, scratch);
-
+      const cli = await spawnServe(t);
       assert.match(cli.url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
-      assert.deepEqual(readdirSync(scratch), []);
 
       const res = await fetch(cli.url);
       assert.equal(res.status, 200);
       assert.ok((await res.text()).includes("</html>"));
-      assert.equal(readdirSync(scratch).length, 1);
 
       const exitCode = await cli.stop(signal);
       assert.equal(exitCode, expectedCode, cli.stderr());
-      assert.deepEqual(readdirSync(scratch), []);
+      assert.equal(cli.stderr(), "");
     }),
   );
 });
 
-test("serve.ts CLI stops an in-flight build before cleanup on SIGTERM", async (t) => {
-  const scratch = await tempDir(t, "directory-cli-inflight-");
-  const cli = await spawnServe(t, scratch);
-
-  const watcher = watch(scratch);
-  t.after(() => watcher.close());
-  const scratchCreated = new Promise<void>((resolveCreated, rejectCreated) => {
-    const cleanupWatch = () => {
-      cli.child.off("exit", onEarlyExit);
-      watcher.close();
-    };
-    const onEarlyExit = (code: number | null) => {
-      cleanupWatch();
-      rejectCreated(
-        new Error(`serve.ts exited early (${String(code)}): ${cli.stderr()}`),
-      );
-    };
-    cli.child.once("exit", onEarlyExit);
-    watcher.on("change", () => {
-      if (
-        readdirSync(scratch).some((name) =>
-          name.startsWith("directory-preview-"),
-        )
-      ) {
-        cleanupWatch();
-        resolveCreated();
-      }
-    });
-    watcher.once("error", (err) => {
-      cleanupWatch();
-      rejectCreated(err);
-    });
+test("serve.ts CLI exits cleanly on SIGTERM during an in-flight build", async (t) => {
+  const cli = await spawnServe(t);
+  let responded = false;
+  const req = httpGet(cli.url, (res) => {
+    responded = true;
+    res.resume();
   });
+  const reqClosed = new Promise<void>((resolveClosed) => {
+    req.once("close", resolveClosed);
+    req.on("error", () => {});
+  });
+  t.after(() => req.destroy());
 
-  let requestSettled = false;
-  const request = fetch(cli.url)
-    .then((res) => {
-      requestSettled = true;
-      return res.body?.cancel();
-    })
-    .catch(() => {
-      requestSettled = true;
-    });
-
-  await scratchCreated;
-  assert.equal(
-    requestSettled,
-    false,
-    "preview build should still be in flight",
-  );
+  await new Promise<void>((resolveSent) => req.once("finish", resolveSent));
+  await delay(30);
+  assert.equal(responded, false, "request should still be pending at SIGTERM");
 
   const exitCode = await cli.stop("SIGTERM");
-  await request;
+  await reqClosed;
 
+  assert.equal(responded, false, "server should abort in-flight request");
   assert.equal(exitCode, 143, cli.stderr());
   assert.equal(cli.stderr(), "");
-  assert.deepEqual(readdirSync(scratch), []);
-
-  // Wait long enough for an orphaned scripts/build.ts child to finish and recreate scratch.
-  await delay(1500);
-  assert.deepEqual(readdirSync(scratch), []);
 });

@@ -30,7 +30,7 @@
     "test": "node --test \"scripts/**/*.test.ts\" \"content/**/*.test.ts\"",
     "test:example": "node --conditions=example --test \"scripts/**/*.test.ts\"",
     "typecheck": "tsc --project src && tsc --project src --customConditions example && tsc --project . && tsc --project examples/content",
-    "verify": "pnpm run format:check && pnpm run lint && pnpm run test && pnpm run build && pnpm run verify:example",
+    "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && node scripts/build.ts && pnpm run verify:example",
     "verify:example": "pnpm run test:example && pnpm run build:example"
   },
   "devDependencies": {

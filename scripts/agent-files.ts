@@ -4,21 +4,25 @@
 // records, so neither file can disagree with the page or with the other. Add rules for what
 // a record means to src/, not here.
 import type { Catalog } from "../src/catalog.ts";
-import {
-  EVIDENCE_LEVELS,
-  USE_STATUS,
-  evaluateEvidence,
-} from "../src/evidence.ts";
+import { EVIDENCE_LEVELS, USE_STATUS, isEligibleUse } from "../src/evidence.ts";
 import {
   TYPE_LABEL,
   TYPE_PLURAL,
+  accessDescription,
   accessFor,
+  formatFullCitation,
   isExperimentalModel,
   kindLabel,
   strip,
+  studyType,
   titleOf,
 } from "../src/presentation.ts";
-import type { CitationId, Resource } from "../src/types.ts";
+import type {
+  CitationId,
+  Publication,
+  Resource,
+  ResourceOf,
+} from "../src/types.ts";
 
 export const DATA_FILE = "data.json";
 export const LLMS_FILE = "llms.txt";
@@ -26,14 +30,17 @@ export const LLMS_FILE = "llms.txt";
 const HOW_TO_OPEN =
   "A record's `id` opens it on the directory page when added to the page's address after `#`.";
 
+function isPaper(pub: Publication): pub is ResourceOf<"paper"> {
+  return "type" in pub && pub.type === "paper";
+}
+
 function publication(catalog: Catalog, id: CitationId) {
   const p = catalog.citation(id);
-  const paper = catalog.papers.find((x) => x === p);
   return {
-    ...(paper && { id: paper.id, title: paper.title }),
+    ...(isPaper(p) && { id: p.id, title: p.title }),
     pmid: p.pmid,
     doi: p.doi,
-    citation: `${p.au} ${p.year}, ${p.jr}`,
+    citation: formatFullCitation(p),
     authors: p.authors,
     url: p.url,
   };
@@ -42,7 +49,7 @@ function publication(catalog: Catalog, id: CitationId) {
 // One record as the page presents it: the curated fields, plus labels for their ids and the
 // evidence the page scores.
 function exportRecord(r: Resource, catalog: Catalog) {
-  const evidence = evaluateEvidence(r, catalog);
+  const { evidence } = r;
   return {
     ...r,
     typeLabel: TYPE_LABEL[r.type],
@@ -54,29 +61,34 @@ function exportRecord(r: Resource, catalog: Catalog) {
     howToGet: accessFor(r)?.name,
     ...(r.type === "paper" && {
       paperGroup: catalog.taxonomy.paperGroups[r.group].name,
+      studyType: studyType(r, catalog.taxonomy),
     }),
     ...(r.type === "reagent" && {
       reagentClass: catalog.taxonomy.reagentClasses[r.rclass],
     }),
     ...(r.type === "tool" && { kindLabel: kindLabel(r) }),
-    ...(evidence && {
-      evidence: {
-        level: evidence.score,
-        label: evidence.label,
-        explanation: evidence.explanation,
-        verifiedUses: evidence.verifiedCount,
-        reportedUses: evidence.eligibleCount,
-        labs: evidence.labs,
-        ...(r.type === "antibody" && {
-          applications: evidence.applications.filter((a) => a.level !== "none"),
-        }),
-      },
-      uses: evidence.uses.map((use) => ({
-        ...use,
-        statusLabel: USE_STATUS[use.status].label,
-        countsAsEvidence: use.status !== "excluded",
-      })),
-    }),
+    evidence: evidence
+      ? {
+          level: evidence.score,
+          label: evidence.label,
+          explanation: evidence.explanation,
+          verifiedUses: evidence.verifiedCount,
+          reportedUses: evidence.eligibleCount,
+          labs: evidence.labs,
+          ...(r.type === "antibody" && {
+            applications: evidence.applications.filter(
+              (a) => a.level !== "none",
+            ),
+          }),
+        }
+      : undefined,
+    uses: evidence
+      ? evidence.uses.map((use) => ({
+          ...use,
+          statusLabel: USE_STATUS[use.status].label,
+          countsAsEvidence: isEligibleUse(use),
+        }))
+      : undefined,
   };
 }
 type ExportedRecord = ReturnType<typeof exportRecord>;
@@ -100,33 +112,30 @@ export function dataJson(catalog: Catalog) {
   };
 }
 
-// Markdown text and link targets, escaped so curated text cannot break the list.
-const md = (s: string) => s.replace(/([[\]\\*_`<])/g, "\\$1");
+// Markdown text and link targets, collapsed to one line and escaped so curated text cannot
+// break the list.
+const md = (s: string) =>
+  s
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/([[\]\\*_`<])/g, "\\$1");
 const mdUrl = (url: string) =>
   url.replace(
     /[()\s]/g,
     (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"),
   );
 
-function accessFact(r: ExportedRecord): string | undefined {
-  if (r.type === "paper" || r.type === "gap" || !r.howToGet) return undefined;
-  const where = r.where.trim();
-  return where && where.toLowerCase() !== r.howToGet.toLowerCase()
-    ? `${r.howToGet} (${where})`
-    : r.howToGet;
-}
-
 function llmsLine(r: ExportedRecord) {
   const facts = [
     r.type === "paper"
-      ? `${r.au} ${r.year}, ${r.jr}; ${r.kind || r.paperGroup}`
+      ? `${formatFullCitation(r)}; ${r.studyType}`
       : [r.kindLabel, r.year].filter(Boolean).join(", "),
     r.species.join(", "),
     r.evidence && `Evidence: ${r.evidence.label}`,
-    accessFact(r),
+    accessDescription(r, "parens"),
   ]
-    .filter(Boolean)
-    .map((fact) => md(String(fact)));
+    .filter((f): f is string => Boolean(f))
+    .map(md);
   // A code span, so the identifier reads verbatim, with no Markdown escapes.
   if (r.type === "antibody" && r.rrid) facts.push(`\`RRID:${r.rrid}\``);
   const title = md(r.title);
@@ -138,9 +147,9 @@ export function llmsTxt(data: ReturnType<typeof dataJson>) {
   const types = [...new Set(data.records.map((r) => r.type))];
   return (
     [
-      `# ${data.title}`,
-      `> ${data.description}`,
-      `Compiled for the ${data.organization.name} (${data.organization.url}). Data as of ${data.asOf}.`,
+      `# ${md(data.title)}`,
+      `> ${md(data.description)}`,
+      `Compiled for the ${md(data.organization.name)} (${data.organization.url}). Data as of ${data.asOf}.`,
       `Every record below, with its full details, cited papers and each published use behind its evidence, is in [${DATA_FILE}](${DATA_FILE}). Prefer it for anything beyond this summary. ${HOW_TO_OPEN}`,
       "## How evidence is graded",
       "Cell lines, organisms, antibodies and reagents are scored from the published uses curators found:",

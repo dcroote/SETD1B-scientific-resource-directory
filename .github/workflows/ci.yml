@@ -36,6 +36,9 @@ jobs:
       - name: Lint (TypeScript, CSS, HTML)
         run: pnpm lint
 
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Test the directory
         run: pnpm test
 
@@ -44,8 +47,8 @@ jobs:
       - name: Test the example directory
         run: pnpm test:example
 
-      - name: Typecheck all sources and build the site
-        run: pnpm build
+      - name: Build the site
+        run: node scripts/build.ts
 
       - name: Build the example directory
         run: pnpm build:example

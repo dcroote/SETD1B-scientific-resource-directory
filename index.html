@@ -114,7 +114,10 @@
             table, each reagent, cell line and organism shows how much published
             evidence backs it, and you can compare items side by side.
           </p>
-          <p class="asof">Data as of <time id="asof"></time></p>
+          <p class="asof">
+            Data as of
+            <time id="asof" datetime="{{asOfIso}}">{{asOfLabel}}</time>
+          </p>
           <div class="searchbox">
             <svg
               width="18"
@@ -148,34 +151,14 @@
           <p class="note-sm" id="nofilters" hidden>
             No filters apply to this tab.
           </p>
-          <fieldset id="fs-areas">
-            <legend class="eyebrow">Research area</legend>
-            <div id="f-areas"></div>
-          </fieldset>
-          <fieldset id="fs-rtype">
-            <legend class="eyebrow">Reagent type</legend>
-            <div id="f-rtype"></div>
-          </fieldset>
-          <fieldset id="fs-access">
-            <legend class="eyebrow">How to get it</legend>
-            <div id="f-access"></div>
-          </fieldset>
-          <fieldset id="fs-sp">
-            <legend class="eyebrow">Species</legend>
-            <div id="f-sp"></div>
-          </fieldset>
-          <fieldset id="fs-ev">
-            <legend class="eyebrow">Evidence of use</legend>
-            <div id="f-ev"></div>
-          </fieldset>
+          <div id="facet-groups"></div>
           <div class="evlegend" role="note" aria-label="Evidence of use key">
             <span class="eyebrow">Evidence key</span
             ><span
               ><span class="ev ev3"
                 ><span class="bars"><i></i><i></i><i></i></span
               ></span>
-              Strongest: 2+ independent labs, or a knockout/knockdown
-              control</span
+              Strong: verified knockout/knockdown or 2+ labs</span
             ><span
               ><span class="ev ev2"
                 ><span class="bars"><i></i><i></i><i></i></span
@@ -234,20 +217,20 @@
                     <th scope="col" class="ck">
                       <span class="sr">Compare</span>
                     </th>
-                    <th scope="col" data-sort="az">
+                    <th scope="col" class="col-resource" data-sort="az">
                       <button type="button">Resource</button>
                     </th>
                     <th scope="col" class="spc" data-sort="species">
                       <button type="button">Species</button>
                     </th>
-                    <th scope="col">Research area</th>
-                    <th scope="col" data-sort="year">
+                    <th scope="col" class="col-areas">Research area</th>
+                    <th scope="col" class="yr" data-sort="year">
                       <button type="button">Year</button>
                     </th>
-                    <th scope="col" data-sort="evidence">
+                    <th scope="col" class="evcell" data-sort="evidence">
                       <button type="button">Evidence of use</button>
                     </th>
-                    <th scope="col" data-sort="access">
+                    <th scope="col" class="col-access" data-sort="access">
                       <button type="button">How to get it</button>
                     </th>
                   </tr>
@@ -293,15 +276,7 @@
       </div>
     </section>
 
-    <div class="scrim" id="scrim" aria-hidden="true" hidden></div>
-    <div
-      class="drawer"
-      id="drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="d-title"
-      hidden
-    >
+    <dialog class="drawer" id="drawer" aria-labelledby="d-title">
       <div class="d-head">
         <span id="d-type"></span><span class="spacer"></span>
         <button type="button" class="iconbtn" id="d-close" aria-label="Close">
@@ -318,10 +293,10 @@
           </svg>
         </button>
       </div>
-      <div class="body" id="d-body"></div>
-    </div>
+      <div class="d-body" id="d-body"></div>
+    </dialog>
     <dialog class="sheet" id="sheet" aria-labelledby="sh-title">
-      <div class="s-head">
+      <div class="d-head">
         <h2 id="sh-title">Filters</h2>
         <span class="spacer"></span>
         <button type="button" class="iconbtn" id="sh-close" aria-label="Close">
@@ -338,8 +313,8 @@
           </svg>
         </button>
       </div>
-      <div class="s-body" id="sh-body"></div>
-      <div class="s-foot">
+      <div class="d-body" id="sh-body"></div>
+      <div class="sh-foot">
         <button type="button" class="clear" id="sh-clear" hidden>
           Clear filters
         </button>

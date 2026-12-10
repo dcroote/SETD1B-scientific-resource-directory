@@ -1,8 +1,6 @@
 {
   "extends": ["stylelint-config-standard"],
   "rules": {
-    "no-descending-specificity": null,
-    "no-duplicate-selectors": null,
-    "property-no-deprecated": [true, { "ignoreProperties": ["clip"] }]
+    "no-descending-specificity": null
   }
 }

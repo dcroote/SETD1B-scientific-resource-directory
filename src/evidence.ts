@@ -1,4 +1,11 @@
-import type { Antibody, Resource, Use, UseStatus } from "./types.ts";
+import { pluralize } from "./presentation.ts";
+import type {
+  Antibody,
+  RawResource,
+  Resource,
+  Use,
+  UseStatus,
+} from "./types.ts";
 
 export const APPLICATIONS = ["WB", "IHC", "IF", "IP", "ChIP", "ELISA"] as const;
 type Application = (typeof APPLICATIONS)[number];
@@ -7,25 +14,13 @@ export type ApplicationEvidence =
   | { app: Application; level: "reported" | "vendor" | "none" };
 
 export const USE_STATUS = {
-  verified: { rank: 0, label: "Verified in full text", cls: "st-ok" },
-  partial: {
-    rank: 1,
-    label: "Source checked; exact use not confirmed",
-    cls: "st-mid",
-  },
-  listed: {
-    rank: 2,
-    label: "Reported; use not confirmed",
-    cls: "st-mid",
-  },
-  unchecked: {
-    rank: 3,
-    label: "Not checked: full text unreachable",
-    cls: "st-no",
-  },
-  abstract: { rank: 2, label: "Conference abstract; no paper", cls: "st-mid" },
-  excluded: { rank: 4, label: "Excluded from evidence", cls: "st-no" },
-} satisfies Record<UseStatus, { rank: number; label: string; cls: string }>;
+  verified: { rank: 0, label: "Verified in full text" },
+  partial: { rank: 1, label: "Source checked; exact use not confirmed" },
+  listed: { rank: 2, label: "Reported; use not confirmed" },
+  abstract: { rank: 2, label: "Conference abstract; no paper" },
+  unchecked: { rank: 3, label: "Not checked: full text unreachable" },
+  excluded: { rank: 4, label: "Excluded from evidence" },
+} satisfies Record<UseStatus, { rank: number; label: string }>;
 
 // The evidence levels `evaluateEvidence` scores, strongest first, as the filter names them.
 export const EVIDENCE_LEVELS = [
@@ -35,12 +30,12 @@ export const EVIDENCE_LEVELS = [
   { score: 0, name: "No published use found" },
 ] as const;
 
-function includesApp(text: string | undefined, app: Application) {
-  return (text ?? "")
-    .replace(/-seq/g, "")
-    .split(/[^A-Za-z]+/)
-    .includes(app);
+type EvidenceScore = (typeof EVIDENCE_LEVELS)[number]["score"];
+
+function includesApp(text: string, app: Application): boolean {
+  return text.split(/[^A-Za-z]+/).includes(app);
 }
+
 function applicationEvidence(
   antibody: Antibody,
   eligible: Use[],
@@ -56,12 +51,6 @@ function applicationEvidence(
   });
 }
 
-// What the explanations say about the directory as a whole.
-export interface EvidenceContext {
-  site: { gene: string };
-  /** How many papers in the directory were reviewed in full text. */
-  fullTextPapers: number;
-}
 interface Findings {
   eligible: Use[];
   verified: Use[];
@@ -70,27 +59,25 @@ interface Findings {
 
 function strength(
   { eligible, verified, labs }: Findings,
-  { site, fullTextPapers }: EvidenceContext,
-) {
+  gene: string,
+  fullTextPapers: number,
+): { score: EvidenceScore; label: string; explanation: string } {
   if (verified.some((use) => use.ko))
     return {
       score: 3,
       label: "Strongly validated",
-      explanation: `A paper’s full text confirms this item was used to show loss of ${site.gene} in knockdown or knockout material.`,
+      explanation: `A paper’s full text confirms this item was used to show loss of ${gene} in knockdown or knockout material.`,
     };
   if (labs.length >= 2)
     return {
       score: 3,
-      label: `Verified use by ${labs.length} labs`,
+      label: `Verified use by ${pluralize(labs.length, "lab")}`,
       explanation: `Full texts confirm use by ${labs.length} separate labs: ${labs.join("; ")}.`,
     };
   if (verified.length)
     return {
       score: 2,
-      label:
-        verified.length === 1
-          ? "1 verified use"
-          : `${verified.length} verified uses`,
+      label: pluralize(verified.length, "verified use"),
       explanation:
         "A paper’s full text confirms it was used. No knockdown/knockout validation or second lab confirmed yet.",
     };
@@ -112,17 +99,23 @@ function strength(
   return {
     score: 0,
     label: "No published use",
-    explanation: `No published use in the ${fullTextPapers} full-text ${site.gene} papers is listed yet.`,
+    explanation: `No published use in the ${fullTextPapers} full-text ${gene} papers is listed yet.`,
   };
 }
 
-export function eligibleUses(r: Resource): Use[] {
-  return "uses" in r && r.uses
-    ? r.uses.filter((use) => use.status !== "excluded")
-    : [];
+export function isEligibleUse(use: Use): boolean {
+  return use.status !== "excluded";
 }
 
-export function evaluateEvidence(r: Resource, context: EvidenceContext) {
+export function eligibleUses(r: Resource): Use[] {
+  return r.evidence ? r.evidence.uses.filter(isEligibleUse) : [];
+}
+
+export function evaluateEvidence(
+  r: RawResource,
+  gene: string,
+  fullTextPapers: number,
+) {
   if (
     r.type !== "cell-line" &&
     r.type !== "organism" &&
@@ -133,13 +126,13 @@ export function evaluateEvidence(r: Resource, context: EvidenceContext) {
   const uses = [...(r.uses ?? [])].sort(
     (a, b) => USE_STATUS[a.status].rank - USE_STATUS[b.status].rank,
   );
-  const eligible = eligibleUses(r);
+  const eligible = uses.filter(isEligibleUse);
   const verified = eligible.filter((use) => use.status === "verified");
   const labs = [
     ...new Set(verified.flatMap((use) => (use.lab ? [use.lab] : []))),
   ];
   return {
-    ...strength({ eligible, verified, labs }, context),
+    ...strength({ eligible, verified, labs }, gene, fullTextPapers),
     uses,
     eligibleCount: eligible.length,
     verifiedCount: verified.length,
@@ -148,4 +141,5 @@ export function evaluateEvidence(r: Resource, context: EvidenceContext) {
       r.type === "antibody" ? applicationEvidence(r, eligible, verified) : [],
   };
 }
+
 export type Evidence = NonNullable<ReturnType<typeof evaluateEvidence>>;

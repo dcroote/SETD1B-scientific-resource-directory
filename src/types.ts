@@ -1,26 +1,58 @@
 import type { taxonomy } from "#content/taxonomy.ts";
+import type { Evidence } from "./evidence.ts";
 
-type Doi = `10.${string}`;
+export type Doi = `10.${string}`;
+
+export type Rrid = `AB_${string}`;
+
 export type CitationId = number | Doi;
+
+/** Structural shape of a content folder's taxonomy.ts (default string ids avoid circularity). */
+export interface TaxonomyShape<
+  TArea extends string = string,
+  TPaperGroup extends string = string,
+  TReagentClass extends string = string,
+> {
+  readonly areas: readonly {
+    readonly id: TArea;
+    readonly name: string;
+    readonly short: string;
+  }[];
+  readonly paperGroups: Readonly<
+    Record<TPaperGroup, { readonly name: string; readonly clinical: boolean }>
+  >;
+  /** `antibody` is taken: the Reagent type filter lists antibodies under it. */
+  readonly reagentClasses: Readonly<Record<TReagentClass, string>> & {
+    readonly antibody?: never;
+  };
+}
+
 // The literal ids in the taxonomy, so TypeScript can check the ids in each record.
 type ContentTaxonomy = typeof taxonomy;
+
 export type Area = ContentTaxonomy["areas"][number]["id"];
-export type CuratedArea = Area | keyof ContentTaxonomy["areaAliases"];
+
 export type PaperGroup = keyof ContentTaxonomy["paperGroups"];
+
 export type Access = "repository" | "vendor" | "open" | "clinician" | "authors";
+
 export type ReagentClass = keyof ContentTaxonomy["reagentClasses"];
+
+export type Taxonomy = TaxonomyShape<Area, PaperGroup, ReagentClass>;
+
 export type Contact = [name: string, email: string];
+
 export type UseStatus =
   "verified" | "listed" | "partial" | "unchecked" | "abstract" | "excluded";
 
 export interface Use {
   status: UseStatus;
   au: string;
-  year: number | null;
+  year?: number;
   jr: string;
   app: string;
   src: string;
-  pmid?: number | null;
+  pmid?: number;
   doi?: Doi;
   url?: string;
   sample?: string;
@@ -31,126 +63,159 @@ export interface Use {
   /** The paper studies the directory's gene itself, not only uses the item. */
   aboutGene?: boolean;
 }
+
 interface Entry {
   id: string;
-  areas: CuratedArea[];
-  species?: string[];
+  areas: Area[];
   refs?: CitationId[];
-  year?: number | null;
-  url?: string;
+  year?: number;
 }
-export type Publication = {
+
+type PublicationBase = {
   au: string;
   authors: string[];
   year: number;
   jr: string;
-  url: string;
-} & ({ pmid: number; doi?: Doi } | { pmid: null; doi: Doi });
+};
+
+type PublicationId = { pmid: number; doi?: Doi } | { pmid?: never; doi: Doi };
+
+export type RawPublication = PublicationBase &
+  PublicationId & {
+    url?: string;
+  };
+
+export type Publication = PublicationBase &
+  PublicationId & {
+    url: string;
+  };
+
 export type Paper = Entry &
-  Publication & {
+  RawPublication & {
     type: "paper";
     title: string;
     group: PaperGroup;
     kind: string;
+    species?: string[];
     contacts?: Contact[];
     inst?: string;
     nrep?: string;
     data?: string;
     notes?: string;
-    fulltext?: true | "partial";
+    fulltext?: "full" | "partial";
     variants?: string[];
     alias?: string;
     lang?: string;
     milestone?: string;
     citedBy?: string;
   };
+
+type ListedBase = Entry & {
+  name: string;
+  where: string;
+  note?: string;
+  /** Supporting files or alternate access points for this resource. */
+  links?: { label: string; url: string }[];
+};
+
 type ListedAccess =
   | { access: Exclude<Access, "authors">; url: string }
   | { access: "authors"; url?: string };
-type Listed = Entry &
-  ListedAccess & {
-    name: string;
-    where: string;
-    note?: string;
-    /** Supporting files or alternate access points for this resource. */
-    links?: { label: string; url: string }[];
-  };
+
 // Text fields are plain text, which the page escapes. The only HTML fields are the `name` of
 // an experimental model and the site's `scopeNote`.
 /** The fields cell lines and organisms share. */
-type ModelFields = Listed & {
-  /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
-  name: string;
-  what: string;
-  plain: string;
-  /** For a cell line, the species it comes from. */
-  species: string[];
-  holder?: string;
-  confirm?: true | string;
-  caveat?: string;
-  uses?: Use[];
-};
+type ModelFields = ListedBase &
+  ListedAccess & {
+    /** HTML: inline markup such as <i> for gene names and <sup> for alleles. */
+    name: string;
+    what: string;
+    /** Additional search keywords beyond the plain-text name. */
+    keywords?: string;
+    /** For a cell line, the species it comes from. */
+    species: string[];
+    holder?: string;
+    confirm?: string;
+    caveat?: string;
+    uses?: Use[];
+  };
+
 /** Cells and the cultures grown from them, such as differentiated neurons and organoids. */
 export type CellLine = ModelFields & {
   type: "cell-line";
 };
+
 /** Animal strains and lines. */
 export type Organism = ModelFields & {
   type: "organism";
 };
-/** Journals' key resources tables list both as "Experimental models". */
-export type ExperimentalModel = CellLine | Organism;
-export type Antibody = Listed & {
+
+export type Antibody = ListedBase & {
   type: "antibody";
+  access: Access;
+  url: string;
   brand: string;
   host: string;
   apps: string;
   react: string;
-  /** Required even when `access` is "authors". */
-  url: string;
+  species?: string[];
   target?: string;
   vendorCites?: number;
   vendorVal?: string;
   usesNote?: string;
   /** Research Resource Identifier from the Antibody Registry, such as `AB_1850180`. */
-  rrid?: string;
+  rrid?: Rrid;
   usedIn?: string;
   uses?: Use[];
 };
-export type Reagent = Listed & {
-  type: "reagent";
-  what: string;
-  rclass: ReagentClass;
-  uses?: Use[];
-};
-export type Dataset = Listed & {
+
+export type Reagent = ListedBase &
+  ListedAccess & {
+    type: "reagent";
+    what: string;
+    species: string[];
+    rclass: ReagentClass;
+    uses?: Use[];
+  };
+
+export type Dataset = ListedBase & {
   type: "dataset";
-  what: string;
-  /** Required even when `access` is "authors". */
+  access: Access;
   url: string;
+  what: string;
+  species: string[];
 };
-export type PatientResource = Listed & {
+
+export type PatientResource = ListedBase & {
   type: "patient";
-  what: string;
-  /** Required even when `access` is "authors". */
+  access: Access;
   url: string;
+  what: string;
+  species: string[];
   contacts?: Contact[];
 };
+
 /** Online databases and software, which RRIDs file together as tools. */
 export type ToolKind = "database" | "software";
-export type Tool = Listed & {
+
+export type Tool = ListedBase & {
   type: "tool";
+  access: Access;
+  url: string;
   kind: ToolKind;
   what: string;
-  /** Required even when `access` is "authors". */
-  url: string;
+  species: string[];
 };
-export interface Gap extends Entry {
+
+export type Gap = Entry & {
   type: "gap";
   name: string;
   what: string;
+  species: string[];
+  url?: string;
   urlLabel?: string;
-}
+};
+
 export interface DirectoryData {
   papers: Paper[];
   cellLines: CellLine[];
@@ -161,10 +226,11 @@ export interface DirectoryData {
   tools: Tool[];
   patients: PatientResource[];
   gaps: Gap[];
-  citationStubs: Publication[];
+  citationStubs: RawPublication[];
   /** UTC time of the last change to entry data. */
   asOf: string;
 }
+
 export interface SiteConfig {
   /** Official symbol of the human gene, as the directory writes it. */
   gene: string;
@@ -180,7 +246,8 @@ export interface SiteConfig {
   /** Brand colors as [light theme, dark theme]. The page's theme-color is `bg`. */
   palette: Record<BrandColor, readonly [light: string, dark: string]>;
 }
-export type BrandColor =
+
+type BrandColor =
   | "bg"
   | "bg-top"
   | "bg-bottom"
@@ -194,28 +261,14 @@ export type BrandColor =
   | "accent-ink"
   | "accent-soft"
   | "mark";
-/** The shape of content/taxonomy.ts. */
-export interface Taxonomy {
-  readonly areas: readonly {
-    readonly id: Area;
-    readonly name: string;
-    readonly short: string;
-  }[];
-  readonly areaAliases: Readonly<Record<string, Area>>;
-  readonly paperGroups: Readonly<
-    Record<PaperGroup, { readonly name: string; readonly clinical: boolean }>
-  >;
-  /** `antibody` is taken: the Reagent type filter lists antibodies under it. */
-  readonly reagentClasses: Readonly<Record<ReagentClass, string>> & {
-    readonly antibody?: never;
-  };
-}
+
 /** What a content folder's index.ts exports as `content`. */
 export interface Content {
   site: SiteConfig;
   taxonomy: Taxonomy;
   data: DirectoryData;
 }
+
 export type RawResource =
   | Paper
   | CellLine
@@ -226,15 +279,28 @@ export type RawResource =
   | PatientResource
   | Tool
   | Gap;
-interface CatalogFields {
+
+interface NormalizedFields {
   areas: Area[];
   refs: CitationId[];
   species: string[];
+  evidence: Evidence | null;
 }
+
 // Antibodies also name what they detect: their `target`, or else the directory's gene.
-export type Normalized<T extends RawResource> = T extends RawResource
-  ? Omit<T, keyof CatalogFields> &
-      CatalogFields &
-      (T extends Antibody ? { antigen: string } : unknown)
-  : never;
-export type Resource = Normalized<RawResource>;
+// Papers always carry a resolved `url`, derived from PMID or DOI when omitted in raw data.
+export type Resource =
+  | (Paper & NormalizedFields & { url: string })
+  | (CellLine & NormalizedFields)
+  | (Organism & NormalizedFields)
+  | (Antibody & NormalizedFields & { antigen: string })
+  | (Reagent & NormalizedFields)
+  | (Dataset & NormalizedFields)
+  | (PatientResource & NormalizedFields)
+  | (Tool & NormalizedFields)
+  | (Gap & NormalizedFields);
+
+export type ResourceOf<T extends Resource["type"]> = Extract<
+  Resource,
+  { type: T }
+>;
