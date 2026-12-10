@@ -8,16 +8,16 @@ const asOf = '2026-01-01T00:00Z';
 
 export const data: DirectoryData = {
   papers: [
-    {type:'paper', id:'p99000101', pmid:99000101, doi:'10.5555/example-case', year:2024, au:'Doe J', title:'Example case report of an EXMPL1 variant.', jr:'Example J', url:'https://pubmed.ncbi.nlm.nih.gov/99000101/', group:'patients', kind:'Case report', areas:['clinical'], authors:['Doe J', 'Roe R'], nrep:'1 child', inst:'Example University', contacts:[['Jane Doe', 'jane.doe@example.org']], variants:['NM_000000.1 c.100C>T p.(Arg34Ter), de novo'], fulltext:true},
-    {type:'paper', id:'p-example-doi', pmid:null, doi:'10.5555/example-study', year:2025, au:'Roe R', title:'Example lab study of Exmpl1 in mice.', jr:'Example Lab J', url:'https://doi.org/10.5555/example-study', group:'lab', kind:'Mouse study', areas:['models'], species:['Mouse'], authors:['Roe R'], fulltext:true},
+    {type:'paper', id:'p99000101', pmid:99000101, doi:'10.5555/example-case', year:2024, au:'Doe J', title:'Example case report of an EXMPL1 variant.', jr:'Example J', group:'patients', kind:'Case report', areas:['clinical'], authors:['Doe J', 'Roe R'], nrep:'1 child', inst:'Example University', contacts:[['Jane Doe', 'jane.doe@example.org']], variants:['NM_000000.1 c.100C>T p.(Arg34Ter), de novo'], fulltext:'full'},
+    {type:'paper', id:'p-example-doi', doi:'10.5555/example-study', year:2025, au:'Roe R', title:'Example lab study of Exmpl1 in mice.', jr:'Example Lab J', group:'lab', kind:'Mouse study', areas:['models'], species:['Mouse'], authors:['Roe R'], fulltext:'full'},
   ],
   organisms: [
-    {type:'organism', id:'o-example', species:['Mouse'], name:'<i>Exmpl1</i> knockout mouse', plain:'Exmpl1 knockout mouse', what:'Whole-body knockout mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
+    {type:'organism', id:'o-example', species:['Mouse'], name:'<i>Exmpl1</i> knockout mouse', what:'Whole-body knockout mouse', access:'authors', where:'Ask the authors', year:2025, areas:['models'], refs:['10.5555/example-study'], uses:[
       {status:'verified', doi:'10.5555/example-study', year:2025, au:'Roe R', jr:'Example Lab J', app:'Behavior and RNA-seq', lab:'Roe lab', src:'Full text'}
     ]},
   ],
   cellLines: [
-    {type:'cell-line', id:'c-example', species:['Human'], name:'<i>EXMPL1</i> knockout HEK293 cells', plain:'EXMPL1 knockout HEK293 cells', what:'Human knockout cell line, CRISPR', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
+    {type:'cell-line', id:'c-example', species:['Human'], name:'<i>EXMPL1</i> knockout HEK293 cells', what:'Human knockout cell line, CRISPR', access:'vendor', where:'Example Cell Lines', url:'https://example.org/cells/1', areas:['models']},
   ],
   antibodies: [
     {type:'antibody', id:'a-EX001', name:'EX-001', brand:'Example Antibodies', host:'Rabbit polyclonal', apps:'WB, IHC', react:'Human, mouse', access:'vendor', where:'Example Antibodies', url:'https://example.org/antibodies/ex-001', areas:['models'], uses:[
@@ -42,7 +42,7 @@ export const data: DirectoryData = {
     {type:'gap', id:'g-example', species:['Human'], name:'No patient cell lines deposited', what:'Why this resource is missing and who could help', areas:['models']},
   ],
   citationStubs: [
-    {pmid:99000102, au:'Poe P', year:2023, jr:'Example Cancer J', url:'https://pubmed.ncbi.nlm.nih.gov/99000102/', authors:['Poe P']},
+    {pmid:99000102, au:'Poe P', year:2023, jr:'Example Cancer J', authors:['Poe P']},
   ],
   asOf,
 };

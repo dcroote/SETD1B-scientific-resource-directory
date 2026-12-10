@@ -4,7 +4,7 @@
 import type { SiteConfig } from "../src/types.ts";
 
 const gene = "SETD1B";
-const pubmedUrl = "https://pubmed.ncbi.nlm.nih.gov/?term=SETD1B";
+const pubmedUrl = `https://pubmed.ncbi.nlm.nih.gov/?term=${gene}`;
 
 export const site = {
   gene,

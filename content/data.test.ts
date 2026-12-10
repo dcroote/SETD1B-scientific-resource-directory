@@ -8,7 +8,7 @@ import { content } from "./index.ts";
 const catalog = createCatalog(content);
 
 test("the Contact Registry survives retirement of the duplicate episignature reference", () => {
-  const typeOf = (id: string) => catalog.all.find((r) => r.id === id)?.type;
+  const typeOf = (id: string) => catalog.byId.get(id)?.type;
   assert.equal(typeOf("pt-registry"), "patient");
   assert.equal(typeOf("d-episig"), "dataset");
   assert.equal(typeOf("r-episig"), undefined);

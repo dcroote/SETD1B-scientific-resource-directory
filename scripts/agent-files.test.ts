@@ -3,53 +3,41 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
-import { createCatalog } from "../src/catalog.ts";
-import { ACCESS } from "../src/presentation.ts";
-import type { DirectoryData } from "../src/types.ts";
-import { DATA_FILE, LLMS_FILE, agentFiles, dataJson } from "./agent-files.ts";
-import { SITE_FILES, buildSite } from "./build.ts";
+import { createCatalog, type Catalog } from "../src/catalog.ts";
+import { ACCESS, HTML_TAG_RE } from "../src/presentation.ts";
 import {
+  DATA_FILE,
+  LLMS_FILE,
+  agentFiles,
+  dataJson,
+  llmsTxt,
+} from "./agent-files.ts";
+import { SITE_FILES, renderTemplate } from "./build.ts";
+import {
+  catalogOf,
   fixtureAntibody,
   fixtureCellLine,
   fixtureDataset,
   fixtureOrganism,
   fixturePaper,
+  fixturePublication,
   fixtureReagent,
+  fixtureUse,
 } from "./fixtures.ts";
 
 const catalog = createCatalog(content);
 const files = agentFiles(catalog);
 
-// The parts of a published record these tests read.
-interface PublishedRecord {
-  id: string;
-  title: string;
-  name?: string;
-  notes?: string;
-  evidence?: { reportedUses: number };
-  uses?: { countsAsEvidence: boolean }[];
-  refs: { authors: string[] }[];
-}
-// The files made from this directory's data plus the entries a test adds.
-function filesWith(addEntries: (data: DirectoryData) => void) {
-  const data = structuredClone(content.data);
-  addEntries(data);
-  return agentFiles(createCatalog({ ...content, data }));
-}
-// A record as data.json publishes it.
-function published(fileSet: typeof files, id: string) {
-  const { records } = JSON.parse(fileSet[DATA_FILE]) as {
-    records: PublishedRecord[];
-  };
-  const record = records.find((r) => r.id === id);
+function recordIn(cat: Catalog, id: string) {
+  const record = dataJson(cat).records.find((r) => r.id === id);
   assert.ok(record, `${id} is in ${DATA_FILE}`);
   return record;
 }
-// A record's line in llms.txt.
-function llmsLineFor(fileSet: typeof files, id: string) {
-  const line = fileSet[LLMS_FILE].split("\n").find((l) =>
-    l.includes("`" + id + "`"),
-  );
+
+function llmsLineFor(cat: Catalog, id: string) {
+  const line = llmsTxt(dataJson(cat))
+    .split("\n")
+    .find((l) => l.includes("`" + id + "`"));
   assert.ok(line, `${id} is in ${LLMS_FILE}`);
   return line;
 }
@@ -62,82 +50,72 @@ test("data.json lists every record once, in the page's order", () => {
 });
 
 test("excluded uses stay listed but do not count as evidence", () => {
-  const antibody = {
-    ...fixtureAntibody("a-fixture-excluded"),
+  const antibody = fixtureAntibody("a-fixture-excluded", {
     uses: [
-      {
-        status: "excluded" as const,
-        au: "Fixture A",
-        year: 2026,
-        jr: "Fixture journal",
-        app: "WB",
-        src: "Fixture",
-        note: "Different catalog number",
-      },
+      fixtureUse({ status: "excluded", note: "Different catalog number" }),
     ],
-  };
-  const record = published(
-    filesWith((data) => data.antibodies.push(antibody)),
-    antibody.id,
-  );
+  });
+  const record = recordIn(catalogOf({ antibodies: [antibody] }), antibody.id);
   assert.equal(record.uses?.[0]?.countsAsEvidence, false);
   assert.equal(record.evidence?.reportedUses, 0);
 });
 
 test("record text is plain, with no display markup", () => {
   for (const [name, text] of Object.entries(files))
-    assert.equal(text.match(/<\/?[a-z][^<>]*>/i), null, name);
+    assert.equal(text.match(HTML_TAG_RE), null, name);
 });
 
 test("plain-text fields are published exactly as curated", () => {
   const notes = "Ages < 5 or > 10 years; p<0.05; IC50<b and c>d";
-  const paper = { ...fixturePaper("p-fixture-signs", 99000004), notes };
-  const fileSet = filesWith((data) => data.papers.push(paper));
-  assert.equal(published(fileSet, paper.id).notes, notes);
+  const paper = fixturePaper("p-fixture-signs", { notes });
+  const record = recordIn(catalogOf({ papers: [paper] }), paper.id);
+  assert.equal(record.type, "paper");
+  assert.equal(record.notes, notes);
 });
 
 test("an organism's HTML name is published as plain text", () => {
-  const organism = fixtureOrganism(
-    "o-fixture-html",
-    "<i>Gene</i><sup>tm1</sup> mice",
-  );
-  const record = published(
-    filesWith((data) => data.organisms.push(organism)),
-    organism.id,
-  );
+  const organism = fixtureOrganism("o-fixture-html", {
+    name: "<i>Gene</i><sup>tm1</sup> mice",
+  });
+  const record = recordIn(catalogOf({ organisms: [organism] }), organism.id);
+  assert.equal(record.type, "organism");
   assert.equal(record.name, "Gene tm1 mice");
   assert.equal(record.title, "Gene tm1 mice");
 });
 
 test("an antibody's RRID reads verbatim in llms.txt", () => {
-  const antibody = { ...fixtureAntibody("a-fixture-rrid"), rrid: "AB_0000000" };
-  const fileSet = filesWith((data) => data.antibodies.push(antibody));
-  const line = llmsLineFor(fileSet, antibody.id);
+  const antibody = fixtureAntibody("a-fixture-rrid", { rrid: "AB_0000000" });
+  const line = llmsLineFor(catalogOf({ antibodies: [antibody] }), antibody.id);
   assert.ok(line.includes("`RRID:AB_0000000`"), line);
 });
 
-test("a cited publication carries its authors, also when it is not a listed paper", () => {
-  const stub = {
-    pmid: null,
-    doi: "10.0000/fixture-stub" as const,
+test("cited publications include id/title for listed papers and authors for citation stubs", () => {
+  const listedPaper = fixturePaper("p-fixture-cited", {
+    title: "Listed cited paper",
+  });
+  const stubDoi = "10.0000/fixture-stub" as const;
+  const stub = fixturePublication({
+    pmid: undefined,
+    doi: stubDoi,
     au: "Stub A",
     authors: ["Stub A", "Stub Z"],
-    year: 2026,
-    jr: "Fixture journal",
     url: "https://directory.test/stub",
-  };
-  const reagent = {
-    ...fixtureReagent("rg-fixture-cites", ["Human"]),
-    refs: [stub.doi],
-  };
-  const fileSet = filesWith((data) => {
-    data.citationStubs.push(stub);
-    data.reagents.push(reagent);
   });
-  assert.deepEqual(published(fileSet, reagent.id).refs[0]?.authors, [
-    "Stub A",
-    "Stub Z",
-  ]);
+  const reagent = fixtureReagent("rg-fixture-cites", {
+    refs: [listedPaper.pmid, stubDoi],
+  });
+  const record = recordIn(
+    catalogOf({
+      papers: [listedPaper],
+      citationStubs: [stub],
+      reagents: [reagent],
+    }),
+    reagent.id,
+  );
+  assert.equal(record.refs[0]?.id, listedPaper.id);
+  assert.equal(record.refs[0]?.title, "Listed cited paper");
+  assert.equal(record.refs[1]?.id, undefined);
+  assert.deepEqual(record.refs[1]?.authors, ["Stub A", "Stub Z"]);
 });
 
 test("llms.txt lists every record id once, one record per line", () => {
@@ -149,57 +127,77 @@ test("llms.txt lists every record id once, one record per line", () => {
   }
 });
 
-test("a title with Markdown characters cannot break its llms.txt link", () => {
-  const paper = {
-    ...fixturePaper("p-fixture-brackets", 99000003),
-    title: "A [bracketed] *starred* title",
+test("llms.txt escapes Markdown characters and collapses newlines across header metadata and records", () => {
+  const paper = fixturePaper("p-fixture-brackets", {
+    title: "A [bracketed]\n*starred* title",
     url: "https://directory.test/a (b)",
-  };
-  const fileSet = filesWith((data) => data.papers.push(paper));
+    kind: "",
+  });
+  const cat = catalogOf(
+    { papers: [paper] },
+    {
+      site: {
+        ...content.site,
+        title: "Gene [Dir]\n*v2*",
+        description: "Line one\n> injected *quote*",
+        organization: {
+          name: "Org [A]\n_Lab_",
+          url: "https://directory.test/org",
+        },
+      },
+    },
+  );
+  const text = llmsTxt(dataJson(cat));
+  assert.ok(text.includes("# Gene \\[Dir\\] \\*v2\\*\n\n"), text);
+  assert.ok(text.includes("> Line one > injected \\*quote\\*\n\n"), text);
   assert.ok(
-    fileSet[LLMS_FILE].includes(
-      "- [A \\[bracketed\\] \\*starred\\* title](https://directory.test/a%20%28b%29)",
+    text.includes(
+      "Compiled for the Org \\[A\\] \\_Lab\\_ (https://directory.test/org).",
     ),
+    text,
+  );
+  const expectedStudyType = content.taxonomy.paperGroups[paper.group].name;
+  assert.ok(
+    text.includes(
+      `- [A \\[bracketed\\] \\*starred\\* title](https://directory.test/a%20%28b%29) \`p-fixture-brackets\`: Fixture A 2026, Fixture journal; ${expectedStudyType}`,
+    ),
+    text,
   );
 });
 
 test("llms.txt omits redundant or empty where when it duplicates howToGet", () => {
   const cases = ["Ask the authors", "  ask the authors  ", "   "].map(
-    (where, i) => ({
-      ...fixtureCellLine(`c-fixture-where-${i}`, `Fixture where ${i}`),
-      access: "authors" as const,
-      where,
-    }),
+    (where, i) =>
+      fixtureCellLine(`c-fixture-where-${i}`, {
+        name: `Fixture where ${i}`,
+        access: "authors",
+        where,
+      }),
   );
-  const fileSet = filesWith((data) => data.cellLines.push(...cases));
+  const cat = catalogOf({ cellLines: cases });
   for (const record of cases) {
-    const line = llmsLineFor(fileSet, record.id);
+    const line = llmsLineFor(cat, record.id);
     assert.ok(line.includes("Ask the authors"), line);
     assert.equal(line.includes("Ask the authors ("), false, line);
   }
 });
 
 test("llms.txt keeps parenthetical where when it adds detail beyond howToGet", () => {
-  const dataset = {
-    ...fixtureDataset("d-fixture-geo"),
-    access: "open" as const,
+  const dataset = fixtureDataset("d-fixture-geo", {
+    access: "open",
     where: "GEO",
-  };
-  const authorContact = {
-    ...fixtureCellLine("c-fixture-contact-where", "Fixture contact line"),
-    access: "authors" as const,
-    where: "contact@directory.test",
-  };
-  const fileSet = filesWith((data) => {
-    data.datasets.push(dataset);
-    data.cellLines.push(authorContact);
   });
-  const datasetLine = llmsLineFor(fileSet, dataset.id);
-  const contactLine = llmsLineFor(fileSet, authorContact.id);
-  assert.ok(datasetLine.includes("Open online (GEO)"), datasetLine);
+  const authorContact = fixtureCellLine("c-fixture-contact-where", {
+    name: "Fixture contact line",
+    access: "authors",
+    where: "contact@directory.test",
+  });
+  const cat = catalogOf({ datasets: [dataset], cellLines: [authorContact] });
+  assert.ok(llmsLineFor(cat, dataset.id).includes("Open online (GEO)"));
   assert.ok(
-    contactLine.includes("Ask the authors (contact@directory.test)"),
-    contactLine,
+    llmsLineFor(cat, authorContact.id).includes(
+      "Ask the authors (contact@directory.test)",
+    ),
   );
 });
 
@@ -209,10 +207,14 @@ test("llms.txt never repeats an access label as its own parenthetical where", ()
   }
 });
 
-test("the build publishes every site file, and the page links to the others", async () => {
-  const site = await buildSite();
-  assert.deepEqual(Object.keys(site).sort(), [...SITE_FILES].sort());
+test("agentFiles serializes data.json cleanly and index.html links every site file", async () => {
+  const template = await renderTemplate();
+  assert.deepEqual(
+    ["index.html", ...Object.keys(files)].sort(),
+    [...SITE_FILES].sort(),
+  );
   for (const file of [DATA_FILE, LLMS_FILE])
-    assert.ok(site["index.html"].includes(`href="${file}"`), file);
-  JSON.parse(site[DATA_FILE]);
+    assert.ok(template.includes(`href="${file}"`), file);
+  const parsed: unknown = JSON.parse(files[DATA_FILE]);
+  assert.deepEqual(parsed, JSON.parse(JSON.stringify(dataJson(catalog))));
 });

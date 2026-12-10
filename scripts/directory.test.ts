@@ -1,119 +1,52 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
-import { JSDOM } from "jsdom";
-import { buildPage, buildSite, renderTemplate } from "./build.ts";
-import { DATA_FILE } from "./agent-files.ts";
+import { test } from "node:test";
 import { content } from "#content/index.ts";
-import { createCatalog } from "../src/catalog.ts";
-import { startDirectory } from "../src/app.ts";
 import { element } from "../src/dom.ts";
-import { STATE_KEY, THEME_KEY } from "../src/storage.ts";
 import type { DirectoryData } from "../src/types.ts";
+import { dataJson } from "./agent-files.ts";
 import {
-  area,
+  ariaSort,
+  facetOption,
+  openDirectory,
+  openWithEntry,
+  rowIds,
+  runSearch,
+} from "./dom-harness.ts";
+import {
   fixtureAntibody,
   fixtureCellLine,
   fixtureDataset,
+  fixtureGap,
   fixtureOrganism,
   fixturePaper,
   fixtureReagent,
   fixtureTool,
+  fixtureUse,
   reagentClass,
 } from "./fixtures.ts";
 
-const builtPage = await buildPage();
-const template = await renderTemplate();
 const { site } = content;
-const publishedCatalog = createCatalog(content);
-
-interface SavedPreferences {
-  sort?: unknown;
-  theme?: "light" | "dark";
-}
-function openPage(
-  t: TestContext,
-  html: string,
-  { sort, theme }: SavedPreferences = {},
-) {
-  const errors: string[] = [];
-  const dom = new JSDOM(html, {
-    url: "https://directory.test/",
-    runScripts: "dangerously",
-    beforeParse(window) {
-      if (theme) window.localStorage.setItem(THEME_KEY, theme);
-      if (sort !== undefined)
-        window.localStorage.setItem(STATE_KEY, JSON.stringify({ sort }));
-      window.matchMedia = (media) =>
-        Object.assign(new window.EventTarget(), {
-          media,
-          matches: false,
-          onchange: null,
-          addListener() {},
-          removeListener() {},
-        });
-      window.addEventListener("error", (event) => errors.push(event.message));
-    },
-  });
-  t.after(() => {
-    dom.window.close();
-    assert.deepEqual(errors, [], "uncaught page errors");
-  });
-  return dom.window.document;
-}
-
-function openDirectory(t: TestContext, prefs?: SavedPreferences) {
-  return {
-    document: openPage(t, builtPage, prefs),
-    catalog: publishedCatalog,
-  };
-}
-
-function openWithEntry(
-  t: TestContext,
-  addEntry: (data: DirectoryData) => void,
-) {
-  const data = structuredClone(content.data);
-  addEntry(data);
-  const catalog = createCatalog({ ...content, data });
-  const document = openPage(t, template);
-  startDirectory(catalog, document);
-  return { document, catalog };
-}
 
 // Papers, antibodies and other reagents in two species, for tests of tabs and filters.
 function addFilterFixtures(data: DirectoryData) {
   data.papers.push(
-    fixturePaper("p-fixture-mouse", 99000601, ["Mouse"]),
-    fixturePaper("p-fixture-human", 99000602, ["Human"]),
+    fixturePaper("p-fixture-mouse", { pmid: 99000601, species: ["Mouse"] }),
+    fixturePaper("p-fixture-human", { pmid: 99000602, species: ["Human"] }),
   );
   data.antibodies.push(
-    fixtureAntibody("a-fixture-human", "Human"),
-    fixtureAntibody("a-fixture-mouse", "Mouse"),
+    fixtureAntibody("a-fixture-human", { react: "Human" }),
+    fixtureAntibody("a-fixture-mouse", { react: "Mouse" }),
   );
   data.reagents.push(
-    fixtureReagent("rg-fixture-human", ["Human"]),
-    fixtureReagent("rg-fixture-mouse", ["Mouse"]),
+    fixtureReagent("rg-fixture-human", { species: ["Human"] }),
+    fixtureReagent("rg-fixture-mouse", { species: ["Mouse"] }),
   );
 }
 
-function rowIds(document: Document) {
-  return Array.from(
-    document.querySelectorAll("#rows [data-open]"),
-    (button) => {
-      const id = button.getAttribute("data-open");
-      assert.ok(id);
-      return id;
-    },
-  );
-}
-
-const facetOption = (document: Document, key: string, value: string) =>
-  element(document, `input[data-key="${key}"][value="${value}"]`, "input");
-
-test("the built page renders every catalog entry and announces the row count", (t) => {
-  const { document, catalog } = openDirectory(t);
+test("the built page renders every catalog entry and announces the row count", async (t) => {
+  const { document, catalog } = await openDirectory(t);
   const ids = rowIds(document);
-  assert.deepEqual(ids.sort(), Array.from(catalog.all, (r) => r.id).sort());
+  assert.deepEqual(ids.sort(), catalog.all.map((r) => r.id).sort());
   assert.equal(
     element(document, "#count").textContent,
     `${ids.length} resources`,
@@ -121,18 +54,8 @@ test("the built page renders every catalog entry and announces the row count", (
 });
 
 test("data.json agrees with what the published page shows for each record", async (t) => {
-  const site = await buildSite();
-  const document = openPage(t, site["index.html"] ?? "");
-  const data = JSON.parse(site[DATA_FILE] ?? "") as {
-    asOf: string;
-    records: {
-      id: string;
-      evidence?: {
-        label: string;
-        applications?: { app: string; level: string }[];
-      };
-    }[];
-  };
+  const { document, catalog } = await openDirectory(t);
+  const data = dataJson(catalog);
   const shown = Array.from(document.querySelectorAll("#rows tr"), (row) => ({
     id: row.querySelector("[data-open]")?.getAttribute("data-open"),
     evidence: row.querySelector(".evcell .ev > span:not([class])")?.textContent,
@@ -147,11 +70,14 @@ test("data.json agrees with what the published page shows for each record", asyn
   );
   const byId = new Map(data.records.map((r) => [r.id, r]));
   for (const row of shown) {
-    const { evidence } = byId.get(row.id ?? "") ?? {};
+    const record = byId.get(row.id ?? "");
+    const evidence = record?.evidence;
     assert.equal(row.evidence, evidence?.label, `${row.id} evidence`);
+    const apps =
+      evidence && "applications" in evidence ? evidence.applications : [];
     assert.deepEqual(
       row.apps.sort(),
-      (evidence?.applications ?? [])
+      apps
         .filter((a) => a.level === "published" || a.level === "reported")
         .map((a) => a.app)
         .sort(),
@@ -159,13 +85,13 @@ test("data.json agrees with what the published page shows for each record", asyn
     );
   }
   assert.equal(
-    element(document, "#asof", "time").dateTime,
+    new Date(element(document, "#asof", "time").dateTime).toISOString(),
     new Date(data.asOf).toISOString(),
   );
 });
 
-test("the published page inlines its assets and restores the saved theme before the stylesheet", (t) => {
-  const { document } = openDirectory(t, { theme: "dark" });
+test("the published page inlines its assets and restores the saved theme before the stylesheet", async (t) => {
+  const { document } = await openDirectory(t, { theme: "dark" });
   assert.equal(
     document.querySelector('script[src], link[rel="stylesheet"][href^="./"]'),
     null,
@@ -183,9 +109,9 @@ test("the published page inlines its assets and restores the saved theme before 
   );
 });
 
-test("the built page takes its metadata from the site config and its date from the data", (t) => {
-  const { document, catalog } = openDirectory(t);
-  assert.doesNotMatch(builtPage, /\{\{\w+\}\}/, "unfilled placeholder");
+test("the built page takes its metadata from the site config and its date from the data", async (t) => {
+  const { document, catalog, html } = await openDirectory(t);
+  assert.doesNotMatch(html, /\{\{\w+\}\}/, "unfilled placeholder");
   assert.equal(document.title, site.title);
   assert.equal(element(document, "h1").textContent, site.title);
   const structured = JSON.parse(
@@ -198,29 +124,27 @@ test("the built page takes its metadata from the site config and its date from t
   );
 });
 
-test("the directory restores a valid saved sort and falls back for an unknown sort", (t) => {
-  const header = (document: Document, key: string) =>
-    element(document, `th[data-sort="${key}"]`).getAttribute("aria-sort");
-  const valid = openDirectory(t, { sort: { key: "az", dir: "asc" } }).document;
-  assert.equal(header(valid, "az"), "ascending");
+test("the directory restores a valid saved sort and falls back for an unknown sort", async (t) => {
+  const valid = (await openDirectory(t, { sort: { key: "az", dir: "asc" } }))
+    .document;
+  assert.equal(ariaSort(valid, "az"), "ascending");
 
-  const invalid = openDirectory(t, {
-    sort: { key: "retired", dir: "asc" },
-  }).document;
-  assert.equal(header(invalid, "year"), "descending");
-  const defaults = openDirectory(t).document;
+  const invalid = (
+    await openDirectory(t, { sort: { key: "retired", dir: "asc" } })
+  ).document;
+  assert.equal(ariaSort(invalid, "year"), "descending");
+  const defaults = (await openDirectory(t)).document;
   assert.deepEqual(rowIds(invalid), rowIds(defaults));
 });
 
 test("an uncited organism renders in the table and opens its detail drawer", (t) => {
   const { document, catalog } = openWithEntry(t, (data) =>
     data.organisms.push(
-      fixtureOrganism("o-test-uncited", "Uncited organism fixture"),
+      fixtureOrganism("o-test-uncited", { name: "Uncited organism fixture" }),
     ),
   );
-  const organism = catalog.organisms.find((r) => r.id === "o-test-uncited");
+  const organism = catalog.byId.get("o-test-uncited");
   assert.ok(organism);
-  assert.ok(Array.isArray(organism.refs), "the catalog supplies a refs array");
   assert.equal(organism.refs.length, 0);
   const button = element(
     document,
@@ -228,7 +152,7 @@ test("an uncited organism renders in the table and opens its detail drawer", (t)
     "button",
   );
   button.click();
-  assert.equal(element(document, "#drawer").hidden, false);
+  assert.equal(element(document, "#drawer", "dialog").open, true);
   assert.equal(element(document, "#d-title").textContent, button.textContent);
   const fields = Array.from(
     document.querySelectorAll("#drawer dt"),
@@ -239,14 +163,12 @@ test("an uncited organism renders in the table and opens its detail drawer", (t)
 });
 
 test("a dataset opens its primary resource and lists its supporting files", (t) => {
-  const dataset = fixtureDataset("d-test-links");
   const file = {
     label: "Counts & metadata",
     url: "https://directory.test/files?table=counts&release=1",
   };
-  const { document } = openWithEntry(t, (data) =>
-    data.datasets.push({ ...dataset, links: [file] }),
-  );
+  const dataset = fixtureDataset("d-test-links", { links: [file] });
+  const { document } = openWithEntry(t, (data) => data.datasets.push(dataset));
   element(document, `#rows [data-open="${dataset.id}"]`, "button").click();
   assert.equal(element(document, "#drawer .getit a", "a").href, dataset.url);
   const link = element(document, "#drawer .facts a", "a");
@@ -254,27 +176,22 @@ test("a dataset opens its primary resource and lists its supporting files", (t) 
   assert.equal(link.href, file.url);
 });
 
-test("a newly curated dataset participates in the All and Datasets species filters", (t) => {
+test("a newly curated dataset participates in the All and Datasets species filters", async (t) => {
   const id = "d-test-species";
   const species = "FixtureSpecies";
   assert.equal(
-    openDirectory(t).document.querySelector(
+    (await openDirectory(t)).document.querySelector(
       `input[data-key="sp"][value="${species}"]`,
     ),
     null,
   );
   const { document } = openWithEntry(t, (data) =>
-    data.datasets.push({
-      what: "Dataset fixture",
-      where: "Fixture repository",
-      url: "https://directory.test/dataset",
-      id,
-      type: "dataset",
-      name: "Dataset with a new species",
-      areas: [area],
-      species: [species],
-      access: "open",
-    }),
+    data.datasets.push(
+      fixtureDataset(id, {
+        name: "Dataset with a new species",
+        species: [species],
+      }),
+    ),
   );
   const option = () => facetOption(document, "sp", species);
   assert.equal(element(document, "#fs-sp").hidden, false);
@@ -298,11 +215,11 @@ test("a newly curated dataset participates in the All and Datasets species filte
 test("each resource appears on the tab for its catalog type", (t) => {
   // A cell line, an organism and each kind of tool, so every tab has a row to check.
   const { document, catalog } = openWithEntry(t, (data) => {
-    data.cellLines.push(fixtureCellLine("c-test-cells", "Fixture cells"));
-    data.organisms.push(fixtureOrganism("o-test-mice", "Fixture mice"));
+    data.cellLines.push(fixtureCellLine("c-test-cells"));
+    data.organisms.push(fixtureOrganism("o-test-mice"));
     data.tools.push(
-      fixtureTool("t-test-database", "database"),
-      fixtureTool("t-test-software", "software"),
+      fixtureTool("t-test-database", { kind: "database" }),
+      fixtureTool("t-test-software", { kind: "software" }),
     );
   });
   const typesByTab = {
@@ -326,15 +243,17 @@ test("each resource appears on the tab for its catalog type", (t) => {
 
 test("a tab card predicts its row count when switching clears a filter", (t) => {
   const { document, catalog } = openWithEntry(t, addFilterFixtures);
+  const antibodies = catalog.all.filter((r) => r.type === "antibody");
+  const papers = catalog.all.filter((r) => r.type === "paper");
   element(document, "#tab-reagents").click();
   facetOption(document, "rtype", "antibody").click();
-  assert.equal(rowIds(document).length, catalog.antibodies.length);
+  assert.equal(rowIds(document).length, antibodies.length);
 
-  const papers = element(document, "#tab-paper");
-  const advertised = Number(element(papers, ".n").textContent);
-  papers.click();
+  const papersTab = element(document, "#tab-paper");
+  const advertised = Number(element(papersTab, ".n").textContent);
+  papersTab.click();
   const ids = rowIds(document);
-  assert.equal(ids.length, catalog.papers.length);
+  assert.equal(ids.length, papers.length);
   assert.equal(advertised, ids.length);
 });
 
@@ -348,8 +267,8 @@ test("switching tabs keeps a shared species filter and drops only the reagent fi
   const advertised = Number(element(papers, ".n").textContent);
   papers.click();
   assert.equal(facetOption(document, "sp", "Mouse").checked, true);
-  const expected = Array.from(catalog.papers)
-    .filter((paper) => paper.species.includes("Mouse"))
+  const expected = catalog.all
+    .filter((r) => r.type === "paper" && r.species.includes("Mouse"))
     .map((paper) => paper.id);
   assert.ok(expected.includes("p-fixture-mouse"));
   assert.deepEqual(rowIds(document).sort(), expected.sort());
@@ -365,8 +284,11 @@ test("facet options count other filters and combine selections within their own 
   facetOption(document, "sp", "Human").click();
   facetOption(document, "rtype", "antibody").click();
 
-  const humanOfClass = catalog.reagents.filter(
-    (r) => r.rclass === reagentClass && r.species.includes("Human"),
+  const humanOfClass = catalog.all.filter(
+    (r) =>
+      r.type === "reagent" &&
+      r.rclass === reagentClass &&
+      r.species.includes("Human"),
   );
   assert.ok(humanOfClass.some((r) => r.id === "rg-fixture-human"));
   const option = facetOption(document, "rtype", reagentClass);
@@ -375,41 +297,27 @@ test("facet options count other filters and combine selections within their own 
   assert.equal(Number(element(label, ".n").textContent), humanOfClass.length);
   option.click();
   const expected = [
-    ...catalog.antibodies.filter((r) => r.species.includes("Human")),
+    ...catalog.all.filter(
+      (r) => r.type === "antibody" && r.species.includes("Human"),
+    ),
     ...humanOfClass,
   ];
   assert.deepEqual(rowIds(document).sort(), expected.map((r) => r.id).sort());
 });
 
-async function runSearch(document: Document, value: string) {
-  const window = document.defaultView;
-  assert.ok(window);
-  const query = element(document, "#q", "input");
-  const searched = new Promise<void>((resolve) => {
-    const observer = new window.MutationObserver(() => {
-      observer.disconnect();
-      resolve();
-    });
-    observer.observe(element(document, "#rows"), { childList: true });
-  });
-  query.value = value;
-  query.dispatchEvent(new window.Event("input", { bubbles: true }));
-  await searched;
-}
-
 test("keyboard tab navigation retains the search when a filter is cleared", async (t) => {
-  const { document, catalog } = openWithEntry(t, addFilterFixtures);
-  const window = document.defaultView;
+  const { document, window, catalog } = openWithEntry(t, addFilterFixtures);
   const query = element(document, "#q", "input");
-  const paper = catalog.papers.find((r) => r.id === "p-fixture-mouse");
-  assert.ok(paper?.pmid);
-  assert.ok(window);
+  const paper = catalog.byId.get("p-fixture-mouse");
+  assert.ok(paper?.type === "paper" && paper.pmid !== undefined);
   await runSearch(document, String(paper.pmid));
 
   element(document, "#tab-paper").click();
   const expected = rowIds(document);
   assert.ok(expected.includes(paper.id));
-  assert.ok(expected.length < catalog.papers.length);
+  assert.ok(
+    expected.length < catalog.all.filter((r) => r.type === "paper").length,
+  );
   element(document, "#tab-reagents").click();
   facetOption(document, "rtype", "antibody").click();
   assert.equal(
@@ -426,16 +334,15 @@ test("keyboard tab navigation retains the search when a filter is cleared", asyn
   assert.equal(query.value, String(paper.pmid));
   assert.deepEqual(rowIds(document), expected);
 });
+
 test("resources citing the same publication by PMID and DOI link to each other", (t) => {
   const { document } = openWithEntry(t, (data) => {
-    const paper = {
-      ...fixturePaper("p-fixture-both", 99000701),
-      doi: "10.5555/fixture-both",
-    } as const;
+    const doi = "10.5555/fixture-both" as const;
+    const paper = fixturePaper("p-fixture-both", { pmid: 99000701, doi });
     data.papers.push(paper);
     data.datasets.push(
-      { ...fixtureDataset("d-test-pmid"), refs: [paper.pmid] },
-      { ...fixtureDataset("d-test-doi"), refs: [paper.doi] },
+      fixtureDataset("d-test-pmid", { refs: [paper.pmid] }),
+      fixtureDataset("d-test-doi", { refs: [doi] }),
     );
   });
   for (const [from, to] of [
@@ -459,23 +366,22 @@ test("application evidence agrees across the table, details and a mixed comparis
   const id = "a-review-fixture";
   const paperId = "p-fixture-compared";
   const { document } = openWithEntry(t, (data) => {
-    data.papers.push(fixturePaper(paperId, 99000801));
-    const use = {
-      au: "Test A",
-      year: 2026,
-      jr: "Test journal",
-      src: "Fixture",
-    };
-    data.antibodies.push({
-      ...fixtureAntibody(id),
-      apps: "IHC IP IF ELISA",
-      uses: [
-        { ...use, status: "verified", app: "WB ChIP-seq" },
-        { ...use, status: "verified", app: "WB" },
-        { ...use, status: "listed", app: "WB IF" },
-        { ...use, status: "excluded", app: "IP", note: "Excluded citation" },
-      ],
-    });
+    data.papers.push(fixturePaper(paperId));
+    data.antibodies.push(
+      fixtureAntibody(id, {
+        apps: "IHC IP IF ELISA",
+        uses: [
+          fixtureUse({ status: "verified", app: "WB ChIP-seq" }),
+          fixtureUse({ status: "verified", app: "WB" }),
+          fixtureUse({ status: "listed", app: "WB IF" }),
+          fixtureUse({
+            status: "excluded",
+            app: "IP",
+            note: "Excluded citation",
+          }),
+        ],
+      }),
+    );
   });
   const button = element(document, `#rows [data-open="${id}"]`);
   const tableRow = button.closest("tr");
@@ -527,28 +433,20 @@ test("each gene-specific field on the page names the configured gene", (t) => {
   const { document } = openWithEntry(t, (data) =>
     data.antibodies.push(
       fixtureAntibody("a-fixture-unused"),
-      {
-        ...fixtureAntibody("a-fixture-ko"),
-        uses: [
-          {
-            status: "verified",
-            au: "Fixture A",
-            year: 2026,
-            jr: "Fixture journal",
-            app: "WB",
-            ko: true,
-            src: "Fixture",
-          },
-        ],
-      },
-      { ...fixtureAntibody("a-fixture-target"), target: "Fixture mark" },
+      fixtureAntibody("a-fixture-ko", {
+        uses: [fixtureUse({ status: "verified", ko: true })],
+      }),
+      fixtureAntibody("a-fixture-target", { target: "Fixture mark" }),
     ),
   );
   const text = (selector: string) => element(document, selector).textContent;
-  assert.match(text("caption"), new RegExp(`^\\s*${gene} resources`));
-  const noscript = text("noscript");
-  assert.ok(noscript.includes(`>${gene} on PubMed<`), noscript);
-  assert.ok(noscript.includes(`href="${site.pubmedUrl}"`), noscript);
+  assert.ok(
+    text("caption").trimStart().startsWith(`${gene} resources`),
+    text("caption"),
+  );
+  const noscriptLink = element(document, "noscript a", "a");
+  assert.equal(noscriptLink.textContent, `${gene} on PubMed`);
+  assert.equal(noscriptLink.href, site.pubmedUrl);
   assert.equal(element(document, "#uncurated").innerHTML, site.scopeNote);
 
   const row = (id: string) => {
@@ -579,7 +477,7 @@ test("each gene-specific field on the page names the configured gene", (t) => {
 test("an antibody's RRID links to its Antibody Registry record", (t) => {
   const id = "a-fixture-rrid";
   const { document } = openWithEntry(t, (data) =>
-    data.antibodies.push({ ...fixtureAntibody(id), rrid: "AB_0000000" }),
+    data.antibodies.push(fixtureAntibody(id, { rrid: "AB_0000000" })),
   );
   element(document, `#rows [data-open="${id}"]`, "button").click();
   const link = element(document, '#drawer a[href*="antibodyregistry"]', "a");
@@ -589,37 +487,44 @@ test("an antibody's RRID links to its Antibody Registry record", (t) => {
 
 test("search highlights matches across antibody, model, paper and gap rows without unescaped markup", async (t) => {
   const { document } = openWithEntry(t, (data) => {
+    const hlPaper = fixturePaper("p-fixture-hl", {
+      pmid: 99000911,
+      authors: ["Fixture A", "Luminary B"],
+      lang: "LuminaryLang",
+    });
     data.antibodies.push(
-      {
-        ...fixtureAntibody("a-fixture-hl-target"),
+      fixtureAntibody("a-fixture-hl-target", {
         name: "Luminary-01",
         brand: "Luminary Bio",
         target: "LuminaryMark",
         apps: "WB LuminaryAssay",
         usedIn: "Luminary cohort",
-      },
-      {
-        ...fixtureAntibody("a-fixture-hl-host", "Human, LuminaryMouse"),
+      }),
+      fixtureAntibody("a-fixture-hl-host", {
+        react: "Human, LuminaryMouse",
         host: "Luminary & <goat>",
-      },
+      }),
     );
-    data.cellLines.push({
-      ...fixtureCellLine("c-fixture-hl", "<i>Fixture</i> line"),
-      what: "Luminary cortical organoid",
-      refs: [99000911],
-    });
-    data.papers.push({
-      ...fixturePaper("p-fixture-hl", 99000911),
-      authors: ["Fixture A", "Luminary B"],
-      lang: "LuminaryLang",
-    });
-    data.gaps.push({
-      type: "gap",
-      id: "g-fixture-hl",
-      name: "Fixture gap",
-      what: "Missing Luminary baseline",
-      areas: [area],
-    });
+    data.cellLines.push(
+      fixtureCellLine("c-fixture-hl", {
+        name: "<i>Fixture</i> line",
+        what: "Luminary cortical organoid",
+        refs: [hlPaper.pmid],
+      }),
+    );
+    data.papers.push(
+      hlPaper,
+      fixturePaper("p-fixture-hl-fallback", {
+        au: "Luminary Consortium",
+        authors: [],
+      }),
+    );
+    data.gaps.push(
+      fixtureGap("g-fixture-hl", {
+        name: "Fixture gap",
+        what: "Missing Luminary baseline",
+      }),
+    );
   });
 
   await runSearch(document, "luminary");
@@ -649,6 +554,11 @@ test("search highlights matches across antibody, model, paper and gap rows witho
   );
   assert.ok(
     cellHtml("p-fixture-hl", ".meta").includes("in <mark>Luminary</mark>Lang"),
+  );
+  assert.ok(
+    cellHtml("p-fixture-hl-fallback", ".meta").startsWith(
+      "<mark>Luminary</mark> Consortium · ",
+    ),
   );
   assert.equal(
     cellHtml("g-fixture-hl", ".meta"),

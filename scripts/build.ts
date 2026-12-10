@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { content } from "#content/index.ts";
@@ -7,24 +7,25 @@ import { createCatalog } from "../src/catalog.ts";
 import { DATA_FILE, LLMS_FILE, agentFiles } from "./agent-files.ts";
 import { fill, paletteCss, placeholders } from "./page.ts";
 
-const root = new URL("../", import.meta.url);
+const root = resolve(import.meta.dirname, "..");
 // The content folder this build uses. `#content/*` resolves to content/ unless Node runs
 // with an import condition from package.json, such as --conditions=example.
-const contentDir = new URL(".", import.meta.resolve("#content/index.ts"));
+const contentDir = dirname(
+  fileURLToPath(import.meta.resolve("#content/index.ts")),
+);
 
 // Resolve the browser code's `#content/*` imports to the same folder as this script's.
 const contentImports: Plugin = {
   name: "content-imports",
   setup(build) {
     build.onResolve({ filter: /^#content\// }, ({ path }) => ({
-      path: fileURLToPath(new URL(path.slice("#content/".length), contentDir)),
+      path: join(contentDir, path.slice("#content/".length)),
     }));
   },
 };
 
-const read = (path: string) => readFile(new URL(path, root), "utf8");
-const readContent = (path: string) =>
-  readFile(new URL(path, contentDir), "utf8");
+const read = (path: string) => readFile(join(root, path), "utf8");
+const readContent = (path: string) => readFile(join(contentDir, path), "utf8");
 
 // index.html with its placeholders filled, still linking its scripts and stylesheet.
 export async function renderTemplate(): Promise<string> {
@@ -42,12 +43,12 @@ export async function buildPage(): Promise<string> {
     renderTemplate(),
     read("src/styles.css"),
     build({
-      absWorkingDir: fileURLToPath(root),
+      absWorkingDir: root,
       entryPoints: ["src/theme.ts", "src/main.ts"],
       bundle: true,
       platform: "browser",
       format: "iife",
-      target: "es2022",
+      target: "es2023",
       charset: "utf8",
       outdir: "dist",
       write: false,
@@ -86,22 +87,35 @@ export async function buildPage(): Promise<string> {
 export const SITE_FILES = ["index.html", DATA_FILE, LLMS_FILE] as const;
 export type SiteFile = (typeof SITE_FILES)[number];
 
-export async function buildSite(): Promise<Record<SiteFile, string>> {
+async function buildSite(): Promise<Record<SiteFile, string>> {
   return {
     "index.html": await buildPage(),
     ...agentFiles(createCatalog(content)),
   };
 }
-// Usage: node scripts/build.ts [output folder, default dist]
+// Usage: node scripts/build.ts [output folder, default dist | --ipc]
 if (import.meta.main) {
-  const outDir = resolve(fileURLToPath(root), process.argv[2] || "dist");
-  const files = await buildSite();
-  await mkdir(outDir, { recursive: true });
-  for (const [name, text] of Object.entries(files)) {
-    const file = join(outDir, name);
-    await writeFile(file, text);
-    console.log(
-      `${file} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
-    );
+  if (process.argv[2] === "--ipc") {
+    const send = process.send?.bind(process);
+    if (!send) throw new Error("--ipc requires an IPC channel");
+    const files = await buildSite();
+    await new Promise<void>((resolveSend, rejectSend) => {
+      send(files, (err) => (err ? rejectSend(err) : resolveSend()));
+    });
+    process.disconnect();
+  } else {
+    const files = await buildSite();
+    const outDir = resolve(root, process.argv[2] || "dist");
+    await mkdir(outDir, { recursive: true });
+    const entries = Object.entries(files).map(([name, text]) => ({
+      file: join(outDir, name),
+      text,
+    }));
+    await Promise.all(entries.map(({ file, text }) => writeFile(file, text)));
+    for (const { file, text } of entries) {
+      console.log(
+        `${file} written (${(Buffer.byteLength(text) / 1024).toFixed(1)} kB)`,
+      );
+    }
   }
 }

@@ -1,31 +1,31 @@
-import { compareSpecies, sortSpecies } from "./catalog.ts";
-import { accessFor, titleOf, type DirectoryRow } from "./presentation.ts";
+import { compareSpecies } from "./catalog.ts";
+import { accessFor, titleOf } from "./presentation.ts";
+import type { Resource } from "./types.ts";
 
+// Resource.species is canonicalized on catalog creation, so lists compare directly.
 function compareSpeciesList(
   a: readonly string[],
   b: readonly string[],
 ): number {
-  const sa = sortSpecies(a);
-  const sb = sortSpecies(b);
-  for (const [i, x] of sa.entries()) {
-    const y = sb[i];
+  for (const [i, x] of a.entries()) {
+    const y = b[i];
     if (y === undefined) return 1;
     const diff = compareSpecies(x, y);
     if (diff) return diff;
   }
-  return sa.length - sb.length;
+  return a.length - b.length;
 }
 
 const compareNumber = (a: number, b: number) => a - b;
-const compareString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const compareString = (a: string, b: string) => a.localeCompare(b);
 
-export type SortDir = "asc" | "desc";
+type SortDir = "asc" | "desc";
 
 function byValue<T>(
-  get: (row: DirectoryRow) => T | null,
+  get: (row: Resource) => T | null,
   compare: (a: T, b: T) => number,
 ) {
-  return (a: DirectoryRow, b: DirectoryRow, dir: SortDir): number => {
+  return (a: Resource, b: Resource, dir: SortDir): number => {
     const x = get(a);
     const y = get(b);
     if (x === null && y === null) return 0;
@@ -44,9 +44,8 @@ const comparators = {
   year: byValue((r) => r.year || null, compareNumber),
   access: byValue((r) => accessFor(r)?.rank ?? null, compareNumber),
   evidence: byValue(
-    ({ evidence }) =>
-      evidence ? evidence.score * 1000 + evidence.eligibleCount : null,
-    compareNumber,
+    (r) => r.evidence,
+    (a, b) => a.score - b.score || a.eligibleCount - b.eligibleCount,
   ),
 };
 
@@ -59,13 +58,13 @@ export interface Sort {
 
 export const DEFAULT_SORT: Sort = { key: "year", dir: "desc" };
 
-export type OptionalColumn = "species" | "evidence";
+export type OptionalColumn = Extract<SortKey, "species" | "evidence">;
 
-export interface MobileSortOption extends Sort {
+interface MobileSortOption extends Sort {
   readonly label: string;
 }
 
-export const MOBILE_SORT_OPTIONS: readonly MobileSortOption[] = [
+const MOBILE_SORT_OPTIONS: readonly MobileSortOption[] = [
   { key: "year", dir: "desc", label: "Newest first" },
   { key: "year", dir: "asc", label: "Oldest first" },
   { key: "evidence", dir: "desc", label: "Strongest evidence" },
@@ -90,15 +89,17 @@ export function isSort(value: unknown): value is Sort {
   );
 }
 
-export function defaultSortDir(key: SortKey): SortDir {
+function defaultSortDir(key: SortKey): SortDir {
   return key === "year" || key === "evidence" ? "desc" : "asc";
 }
 
-export function compareRows(
-  a: DirectoryRow,
-  b: DirectoryRow,
-  sort: Sort,
-): number {
+export function toggleSort(current: Sort, key: SortKey): Sort {
+  return current.key === key
+    ? { key, dir: current.dir === "asc" ? "desc" : "asc" }
+    : { key, dir: defaultSortDir(key) };
+}
+
+export function compareRows(a: Resource, b: Resource, sort: Sort): number {
   return comparators[sort.key](a, b, sort.dir) || (b.year || 0) - (a.year || 0);
 }
 
@@ -106,8 +107,9 @@ function isColumnVisible(
   key: SortKey,
   visibleColumns: Record<OptionalColumn, boolean>,
 ): boolean {
-  const visible: Partial<Record<SortKey, boolean>> = visibleColumns;
-  return visible[key] !== false;
+  if (key === "species") return visibleColumns.species;
+  if (key === "evidence") return visibleColumns.evidence;
+  return true;
 }
 
 export function sortForColumns(
@@ -115,6 +117,18 @@ export function sortForColumns(
   visibleColumns: Record<OptionalColumn, boolean>,
 ): Sort {
   return isColumnVisible(sort.key, visibleColumns) ? sort : DEFAULT_SORT;
+}
+
+export function sortForTab(
+  current: Sort,
+  rows: readonly Resource[],
+  visibleColumns: Record<OptionalColumn, boolean>,
+): Sort {
+  // Tabs where every row has evidence open sorted by it.
+  if (rows.length > 0 && rows.every((r) => r.evidence))
+    return { key: "evidence", dir: "desc" };
+  if (current.key === "evidence") return DEFAULT_SORT;
+  return sortForColumns(current, visibleColumns);
 }
 
 export function sortOptionValue(sort: Sort): string {

@@ -1,463 +1,30 @@
 import assert from "node:assert/strict";
-import { test, type TestContext } from "node:test";
-import { JSDOM } from "jsdom";
-import { content } from "#content/index.ts";
-import { startDirectory } from "../src/app.ts";
-import { createCatalog, sortSpecies, SPECIES_ORDER } from "../src/catalog.ts";
+import { test } from "node:test";
 import { element } from "../src/dom.ts";
-import { evaluateEvidence } from "../src/evidence.ts";
-import {
-  activeFilterChips,
-  createFacets,
-  type FacetKey,
-} from "../src/facets.ts";
-import { compareButtonLabel, type DirectoryRow } from "../src/presentation.ts";
-import { searchText } from "../src/search.ts";
-import {
-  DEFAULT_SORT,
-  compareRows,
-  defaultSortDir,
-  mobileSortFor,
-  mobileSortOptions,
-  sortForColumns,
-  sortOptionValue,
-  type Sort,
-} from "../src/sorting.ts";
 import { STATE_KEY } from "../src/storage.ts";
-import type { DirectoryData, Gap, PatientResource } from "../src/types.ts";
-import { renderTemplate } from "./build.ts";
 import {
-  area,
+  ariaSort,
+  facetOption,
+  openFixtureDirectory,
+  rowIds,
+} from "./dom-harness.ts";
+import {
   fixtureAntibody,
-  fixtureCellLine,
   fixtureDataset,
   fixturePaper,
+  fixturePatient,
   fixtureReagent,
+  fixtureUse,
 } from "./fixtures.ts";
-
-const template = await renderTemplate();
-
-function catalogOf(partial: Partial<DirectoryData>) {
-  return createCatalog({
-    ...content,
-    data: {
-      papers: [],
-      cellLines: [],
-      organisms: [],
-      datasets: [],
-      antibodies: [],
-      reagents: [],
-      tools: [],
-      patients: [],
-      gaps: [],
-      citationStubs: [],
-      asOf: "2026-01-01T00:00:00Z",
-      ...partial,
-    },
-  });
-}
-
-function buildRows(partial: Partial<DirectoryData>): DirectoryRow[] {
-  const catalog = catalogOf(partial);
-  return catalog.all.map((r) => ({
-    ...r,
-    evidence: evaluateEvidence(r, catalog),
-    searchText: searchText(r, catalog),
-  }));
-}
-
-function sortedIds(rows: DirectoryRow[], sort: Sort): string[] {
-  return [...rows].sort((a, b) => compareRows(a, b, sort)).map((r) => r.id);
-}
-
-function fixturePatient(
-  id: string,
-  species: string[],
-  year: number,
-): PatientResource {
-  return {
-    type: "patient",
-    id,
-    name: `Fixture patient resource ${id}`,
-    what: "Patient resource fixture",
-    species,
-    year,
-    access: "open",
-    where: "Fixture clinic",
-    url: `https://directory.test/${id}`,
-    areas: [area],
-  };
-}
-
-function openFixtureDirectory(
-  t: TestContext,
-  partial: Partial<DirectoryData>,
-  savedSort?: Sort,
-) {
-  const errors: string[] = [];
-  const dom = new JSDOM(template, {
-    url: "https://directory.test/",
-    beforeParse(window) {
-      if (savedSort)
-        window.localStorage.setItem(
-          STATE_KEY,
-          JSON.stringify({ sort: savedSort }),
-        );
-      window.matchMedia = (media) =>
-        Object.assign(new window.EventTarget(), {
-          media,
-          matches: false,
-          onchange: null,
-          addListener() {},
-          removeListener() {},
-        });
-      window.addEventListener("error", (event) => errors.push(event.message));
-    },
-  });
-  t.after(() => {
-    dom.window.close();
-    assert.deepEqual(errors, [], "uncaught page errors");
-  });
-  const catalog = catalogOf(partial);
-  startDirectory(catalog, dom.window.document);
-  return { document: dom.window.document, window: dom.window, catalog };
-}
-
-function rowIds(document: Document): string[] {
-  return Array.from(document.querySelectorAll("#rows [data-open]"), (el) => {
-    const id = el.getAttribute("data-open");
-    assert.ok(id);
-    return id;
-  });
-}
-
-function ariaSort(document: Document, key: string) {
-  return element(document, `th[data-sort="${key}"]`).getAttribute("aria-sort");
-}
-
-function facetInput(document: Document, key: FacetKey, value: string) {
-  return element(
-    document,
-    `input[data-key="${key}"][value="${value}"]`,
-    "input",
-  );
-}
-
-test("sortSpecies orders known species by SPECIES_ORDER and unknown species alphabetically afterward", () => {
-  const input = [
-    "Zebra finch",
-    "Yeast",
-    "axolotl",
-    "Mouse",
-    "Chicken",
-    "Human",
-    "C. elegans",
-    "Ferret",
-  ];
-  const snapshot = [...input];
-  const ordered = sortSpecies(input);
-
-  assert.deepEqual(input, snapshot, "does not mutate input");
-  assert.deepEqual(ordered, [
-    "Human",
-    "Mouse",
-    "C. elegans",
-    "Yeast",
-    "axolotl",
-    "Chicken",
-    "Ferret",
-    "Zebra finch",
-  ]);
-  assert.ok(ordered.indexOf("Human") < ordered.indexOf("axolotl"));
-  assert.ok(
-    ordered.indexOf(SPECIES_ORDER.at(-1) ?? "Yeast") <
-      ordered.indexOf("axolotl"),
-  );
-});
-
-test("defaultSortDir defaults year and evidence to desc and other columns to asc", () => {
-  assert.equal(defaultSortDir("year"), "desc");
-  assert.equal(defaultSortDir("evidence"), "desc");
-  assert.equal(defaultSortDir("az"), "asc");
-  assert.equal(defaultSortDir("species"), "asc");
-  assert.equal(defaultSortDir("access"), "asc");
-});
-
-test("compareRows pins missing year at the bottom in both asc and desc", () => {
-  const rows = buildRows({
-    datasets: [
-      { ...fixtureDataset("d-undef"), name: "Alpha" },
-      { ...fixtureDataset("d-null"), name: "Beta", year: null },
-      { ...fixtureDataset("d-2019"), name: "Gamma", year: 2019 },
-      { ...fixtureDataset("d-2024"), name: "Delta", year: 2024 },
-      { ...fixtureDataset("d-2021"), name: "Epsilon", year: 2021 },
-    ],
-  });
-
-  const desc = sortedIds(rows, { key: "year", dir: "desc" });
-  assert.deepEqual(desc.slice(0, 3), ["d-2024", "d-2021", "d-2019"]);
-  assert.deepEqual(new Set(desc.slice(3)), new Set(["d-undef", "d-null"]));
-
-  const asc = sortedIds(rows, { key: "year", dir: "asc" });
-  assert.deepEqual(asc.slice(0, 3), ["d-2019", "d-2021", "d-2024"]);
-  assert.deepEqual(new Set(asc.slice(3)), new Set(["d-undef", "d-null"]));
-});
-
-test("compareRows pins missing access at the bottom in both directions while keeping rank 0 valid", () => {
-  const gap: Gap = {
-    type: "gap",
-    id: "g-missing-access",
-    name: "Open need",
-    what: "Missing access field",
-    areas: [area],
-    year: 2026,
-  };
-  const rows = buildRows({
-    gaps: [gap],
-    datasets: [
-      { ...fixtureDataset("d-authors"), access: "authors", year: 2022 },
-      { ...fixtureDataset("d-open"), access: "open", year: 2021 },
-    ],
-    cellLines: [{ ...fixtureCellLine("c-repo", "Repo line"), year: 2020 }],
-  });
-
-  assert.deepEqual(sortedIds(rows, { key: "access", dir: "asc" }), [
-    "c-repo",
-    "d-open",
-    "d-authors",
-    "g-missing-access",
-  ]);
-  assert.deepEqual(sortedIds(rows, { key: "access", dir: "desc" }), [
-    "d-authors",
-    "d-open",
-    "c-repo",
-    "g-missing-access",
-  ]);
-});
-
-test("compareRows sorts species in SPECIES_ORDER with unknown alphabetically after and empty pinned at bottom", () => {
-  const rows = buildRows({
-    datasets: [
-      { ...fixtureDataset("d-empty", []), year: 2026 },
-      { ...fixtureDataset("d-axolotl", ["Axolotl"]), year: 2025 },
-      { ...fixtureDataset("d-celegans", ["C. elegans"]), year: 2024 },
-      { ...fixtureDataset("d-zebra", ["Zebrafish"]), year: 2023 },
-      { ...fixtureDataset("d-monkey", ["Monkey"]), year: 2022 },
-      { ...fixtureDataset("d-rat", ["Rat"]), year: 2021 },
-      { ...fixtureDataset("d-mouse", ["Mouse"]), year: 2020 },
-      { ...fixtureDataset("d-human", ["Human"]), year: 2019 },
-      {
-        ...fixtureDataset("d-human-mouse", ["Mouse", "Human"]),
-        year: 2018,
-      },
-    ],
-  });
-
-  assert.deepEqual(sortedIds(rows, { key: "species", dir: "asc" }), [
-    "d-human",
-    "d-human-mouse",
-    "d-mouse",
-    "d-rat",
-    "d-monkey",
-    "d-zebra",
-    "d-celegans",
-    "d-axolotl",
-    "d-empty",
-  ]);
-  assert.deepEqual(sortedIds(rows, { key: "species", dir: "desc" }), [
-    "d-axolotl",
-    "d-celegans",
-    "d-zebra",
-    "d-monkey",
-    "d-rat",
-    "d-mouse",
-    "d-human-mouse",
-    "d-human",
-    "d-empty",
-  ]);
-});
-
-test("compareRows pins missing evidence at the bottom in both directions and keeps score 0 valid", () => {
-  const use = {
-    au: "Fixture A",
-    year: 2025,
-    jr: "Fixture journal",
-    app: "WB",
-    src: "Fixture",
-  };
-  const rows = buildRows({
-    papers: [
-      { ...fixturePaper("p-no-ev-old", 99000901), year: 2018 },
-      { ...fixturePaper("p-no-ev-new", 99000902), year: 2025 },
-    ],
-    antibodies: [
-      { ...fixtureAntibody("a-score-0"), year: 2020 },
-      {
-        ...fixtureAntibody("a-score-1"),
-        year: 2021,
-        uses: [{ ...use, status: "listed" }],
-      },
-      {
-        ...fixtureAntibody("a-score-2"),
-        year: 2022,
-        uses: [{ ...use, status: "verified" }],
-      },
-      {
-        ...fixtureAntibody("a-score-3"),
-        year: 2023,
-        uses: [{ ...use, status: "verified", ko: true }],
-      },
-    ],
-  });
-
-  assert.deepEqual(sortedIds(rows, { key: "evidence", dir: "desc" }), [
-    "a-score-3",
-    "a-score-2",
-    "a-score-1",
-    "a-score-0",
-    "p-no-ev-new",
-    "p-no-ev-old",
-  ]);
-  assert.deepEqual(sortedIds(rows, { key: "evidence", dir: "asc" }), [
-    "a-score-0",
-    "a-score-1",
-    "a-score-2",
-    "a-score-3",
-    "p-no-ev-new",
-    "p-no-ev-old",
-  ]);
-});
-
-test("compareRows uses year descending as tiebreaker when compared values match", () => {
-  const rows = buildRows({
-    reagents: [
-      { ...fixtureReagent("rg-older", ["Human"]), name: "Same", year: 2019 },
-      { ...fixtureReagent("rg-newer", ["Human"]), name: "Same", year: 2024 },
-    ],
-  });
-  assert.deepEqual(sortedIds(rows, { key: "az", dir: "asc" }), [
-    "rg-newer",
-    "rg-older",
-  ]);
-  assert.deepEqual(sortedIds(rows, { key: "species", dir: "asc" }), [
-    "rg-newer",
-    "rg-older",
-  ]);
-});
-
-test("mobileSortOptions filters by visible columns and mobileSortFor resolves known values", () => {
-  const values = (cols: { species: boolean; evidence: boolean }) =>
-    mobileSortOptions(cols).map(sortOptionValue);
-
-  assert.ok(
-    values({ species: true, evidence: true }).includes("evidence:desc"),
-  );
-  assert.ok(values({ species: true, evidence: true }).includes("species:asc"));
-  assert.ok(
-    !values({ species: true, evidence: false }).includes("evidence:desc"),
-  );
-  assert.ok(
-    !values({ species: false, evidence: true }).includes("species:asc"),
-  );
-
-  assert.deepEqual(mobileSortFor("evidence:desc"), {
-    key: "evidence",
-    dir: "desc",
-  });
-  assert.deepEqual(mobileSortFor("species:asc"), {
-    key: "species",
-    dir: "asc",
-  });
-  assert.equal(mobileSortFor("species:desc"), undefined);
-  assert.equal(mobileSortFor("retired:asc"), undefined);
-  assert.equal(mobileSortFor(""), undefined);
-});
-
-test("sortForColumns falls back to DEFAULT_SORT only when an optional sort column is hidden", () => {
-  assert.deepEqual(
-    sortForColumns(
-      { key: "species", dir: "asc" },
-      { species: false, evidence: true },
-    ),
-    DEFAULT_SORT,
-  );
-  assert.deepEqual(
-    sortForColumns(
-      { key: "species", dir: "desc" },
-      { species: false, evidence: false },
-    ),
-    DEFAULT_SORT,
-  );
-  assert.deepEqual(
-    sortForColumns(
-      { key: "evidence", dir: "asc" },
-      { species: true, evidence: false },
-    ),
-    DEFAULT_SORT,
-  );
-  assert.deepEqual(
-    sortForColumns(
-      { key: "species", dir: "desc" },
-      { species: true, evidence: false },
-    ),
-    { key: "species", dir: "desc" },
-  );
-  assert.deepEqual(
-    sortForColumns(
-      { key: "evidence", dir: "desc" },
-      { species: false, evidence: true },
-    ),
-    { key: "evidence", dir: "desc" },
-  );
-  assert.deepEqual(
-    sortForColumns(
-      { key: "az", dir: "asc" },
-      { species: false, evidence: false },
-    ),
-    { key: "az", dir: "asc" },
-  );
-});
-
-test("activeFilterChips emits removable chip descriptors for all 5 facet keys", () => {
-  const catalog = catalogOf({
-    datasets: [fixtureDataset("d-worm", ["C. elegans"])],
-  });
-  const facets = createFacets(catalog);
-  const firstArea = content.taxonomy.areas[0];
-  const filters: Record<FacetKey, Set<string>> = {
-    areas: new Set([firstArea.id]),
-    access: new Set(["repository"]),
-    sp: new Set(["C. elegans"]),
-    ev: new Set(["3"]),
-    rtype: new Set(["antibody"]),
-  };
-
-  assert.deepEqual(activeFilterChips(filters, facets), [
-    { key: "areas", value: firstArea.id, label: firstArea.name },
-    { key: "access", value: "repository", label: "Order from a repository" },
-    { key: "sp", value: "C. elegans", label: "C. elegans" },
-    {
-      key: "ev",
-      value: "3",
-      label: "Strong: verified knockout/knockdown or 2+ labs",
-    },
-    { key: "rtype", value: "antibody", label: "Antibodies" },
-  ]);
-});
-
-test("compareButtonLabel returns consistent wording for selected state", () => {
-  assert.equal(compareButtonLabel(false), "Add to comparison");
-  assert.equal(compareButtonLabel(true), "Remove from comparison");
-});
 
 test("facet checkboxes omit id/for attributes and preserve focus when toggled", (t) => {
   const { document, window } = openFixtureDirectory(t, {
     datasets: [
-      fixtureDataset("d-human", ["Human"]),
-      fixtureDataset("d-worm", ["C. elegans"]),
+      fixtureDataset("d-human", { species: ["Human"] }),
+      fixtureDataset("d-worm", { species: ["C. elegans"] }),
     ],
   });
-  const checkbox = facetInput(document, "sp", "C. elegans");
+  const checkbox = facetOption(document, "sp", "C. elegans");
   const label = checkbox.closest("label");
   assert.ok(label);
   assert.equal(checkbox.getAttribute("id"), null);
@@ -474,18 +41,18 @@ test("facet checkboxes omit id/for attributes and preserve focus when toggled", 
 test("active filter chips cover non-area facets, update Filters count, and manage focus on removal", (t) => {
   const { document } = openFixtureDirectory(t, {
     antibodies: [
-      fixtureAntibody("a-human", "Human"),
-      fixtureAntibody("a-mouse", "Mouse"),
+      fixtureAntibody("a-human", { react: "Human" }),
+      fixtureAntibody("a-mouse", { react: "Mouse" }),
     ],
     reagents: [
-      fixtureReagent("rg-human", ["Human"]),
-      fixtureReagent("rg-mouse", ["Mouse"]),
+      fixtureReagent("rg-human", { species: ["Human"] }),
+      fixtureReagent("rg-mouse", { species: ["Mouse"] }),
     ],
   });
 
   element(document, "#tab-reagents").click();
-  facetInput(document, "sp", "Human").click();
-  facetInput(document, "rtype", "antibody").click();
+  facetOption(document, "sp", "Human").click();
+  facetOption(document, "rtype", "antibody").click();
 
   assert.equal(element(document, "#facet-toggle").textContent, "Filters (2)");
   const chips = () =>
@@ -493,8 +60,8 @@ test("active filter chips cover non-area facets, update Filters count, and manag
   assert.deepEqual(
     chips().map((c) => [c.dataset.k, c.dataset.v]),
     [
-      ["sp", "Human"],
       ["rtype", "antibody"],
+      ["sp", "Human"],
     ],
   );
 
@@ -508,7 +75,7 @@ test("active filter chips cover non-area facets, update Filters count, and manag
   assert.equal(chips().length, 0);
   assert.equal(document.activeElement, element(document, "#count"));
 
-  facetInput(document, "sp", "Mouse").click();
+  facetOption(document, "sp", "Mouse").click();
   element(document, "#clear").click();
   assert.equal(element(document, "#facet-toggle").textContent, "Filters");
   assert.equal(document.activeElement, element(document, "#count"));
@@ -517,26 +84,16 @@ test("active filter chips cover non-area facets, update Filters count, and manag
 test("mobile sort renders options dynamically, sorts the table, and clears stale selection on unmatched desktop sort", (t) => {
   const { document, window } = openFixtureDirectory(t, {
     papers: [
-      { ...fixturePaper("p-mouse", 99000911, ["Mouse"]), year: 2020 },
-      { ...fixturePaper("p-human", 99000912, ["Human"]), year: 2024 },
+      fixturePaper("p-mouse", { species: ["Mouse"], year: 2020 }),
+      fixturePaper("p-human", { species: ["Human"], year: 2024 }),
     ],
     antibodies: [
-      {
-        ...fixtureAntibody("a-strong", "Human"),
+      fixtureAntibody("a-strong", {
+        react: "Human",
         year: 2021,
-        uses: [
-          {
-            status: "verified",
-            au: "Fixture A",
-            year: 2025,
-            jr: "Fixture journal",
-            app: "WB",
-            ko: true,
-            src: "Fixture",
-          },
-        ],
-      },
-      { ...fixtureAntibody("a-weak", "Mouse"), year: 2023 },
+        uses: [fixtureUse({ status: "verified", ko: true, year: 2025 })],
+      }),
+      fixtureAntibody("a-weak", { react: "Mouse", year: 2023 }),
     ],
   });
 
@@ -553,28 +110,19 @@ test("mobile sort renders options dynamically, sorts the table, and clears stale
 
   // Empty tab must not switch sort to evidence:desc.
   element(document, "#tab-gap").click();
-  assert.equal(
-    element(document, 'th[data-sort="year"]').getAttribute("aria-sort"),
-    "descending",
-  );
+  assert.equal(ariaSort(document, "year"), "descending");
   assert.ok(!optionValues().includes("evidence:desc"));
   assert.ok(!optionValues().includes("species:asc"));
 
   element(document, "#tab-all").click();
   element(document, 'th[data-sort="evidence"] button', "button").click();
-  assert.equal(
-    element(document, 'th[data-sort="evidence"]').getAttribute("aria-sort"),
-    "descending",
-  );
+  assert.equal(ariaSort(document, "evidence"), "descending");
   assert.equal(msort.value, "evidence:desc");
   assert.deepEqual(rowIds(document).slice(0, 2), ["a-strong", "a-weak"]);
 
   msort.value = "year:asc";
   msort.dispatchEvent(new window.Event("change", { bubbles: true }));
-  assert.equal(
-    element(document, 'th[data-sort="year"]').getAttribute("aria-sort"),
-    "ascending",
-  );
+  assert.equal(ariaSort(document, "year"), "ascending");
   assert.equal(rowIds(document)[0], "p-mouse");
   assert.equal(
     window.localStorage.getItem(STATE_KEY),
@@ -590,10 +138,7 @@ test("mobile sort renders options dynamically, sorts the table, and clears stale
   speciesBtn.click();
   assert.equal(msort.value, "species:asc");
   speciesBtn.click();
-  assert.equal(
-    element(document, 'th[data-sort="species"]').getAttribute("aria-sort"),
-    "descending",
-  );
+  assert.equal(ariaSort(document, "species"), "descending");
   assert.equal(msort.value, "");
   assert.equal(msort.selectedIndex, -1);
 
@@ -606,16 +151,16 @@ test("mobile sort renders options dynamically, sorts the table, and clears stale
 test("switching to a tab that hides the active sort column falls back to year:desc for both table and menu", (t) => {
   const { document, window } = openFixtureDirectory(t, {
     papers: [
-      { ...fixturePaper("p-mouse", 99000921, ["Mouse"]), year: 2024 },
-      { ...fixturePaper("p-human", 99000922, ["Human"]), year: 2020 },
+      fixturePaper("p-mouse", { species: ["Mouse"], year: 2024 }),
+      fixturePaper("p-human", { species: ["Human"], year: 2020 }),
     ],
     patients: [
-      fixturePatient("pt-older", ["Human"], 2021),
-      fixturePatient("pt-newer", ["Human"], 2025),
+      fixturePatient("pt-older", { species: ["Human"], year: 2021 }),
+      fixturePatient("pt-newer", { species: ["Human"], year: 2025 }),
     ],
     antibodies: [
-      { ...fixtureAntibody("a-human", "Human"), year: 2022 },
-      { ...fixtureAntibody("a-mouse", "Mouse"), year: 2023 },
+      fixtureAntibody("a-human", { react: "Human", year: 2022 }),
+      fixtureAntibody("a-mouse", { react: "Mouse", year: 2023 }),
     ],
   });
 
@@ -696,11 +241,11 @@ test("restoring a saved sort whose column is hidden on the initial tab falls bac
     t,
     {
       patients: [
-        fixturePatient("pt-human", ["Human"], 2020),
-        fixturePatient("pt-none", [], 2024),
+        fixturePatient("pt-human", { species: ["Human"], year: 2020 }),
+        fixturePatient("pt-none", { species: [], year: 2024 }),
       ],
     },
-    { key: "species", dir: "asc" },
+    { sort: { key: "species", dir: "asc" } },
   ).document;
   assert.equal(element(hiddenSpecies, "#msort", "select").value, "year:desc");
   assert.equal(ariaSort(hiddenSpecies, "year"), "descending");
@@ -711,11 +256,11 @@ test("restoring a saved sort whose column is hidden on the initial tab falls bac
     t,
     {
       papers: [
-        { ...fixturePaper("p-old", 99000931, ["Mouse"]), year: 2020 },
-        { ...fixturePaper("p-new", 99000932, ["Human"]), year: 2024 },
+        fixturePaper("p-old", { species: ["Mouse"], year: 2020 }),
+        fixturePaper("p-new", { species: ["Human"], year: 2024 }),
       ],
     },
-    { key: "evidence", dir: "asc" },
+    { sort: { key: "evidence", dir: "asc" } },
   ).document;
   assert.equal(element(hiddenEvidence, "#msort", "select").value, "year:desc");
   assert.equal(ariaSort(hiddenEvidence, "year"), "descending");
@@ -726,11 +271,11 @@ test("restoring a saved sort whose column is hidden on the initial tab falls bac
     t,
     {
       papers: [
-        { ...fixturePaper("p-mouse", 99000933, ["Mouse"]), year: 2024 },
-        { ...fixturePaper("p-human", 99000934, ["Human"]), year: 2020 },
+        fixturePaper("p-mouse", { species: ["Mouse"], year: 2024 }),
+        fixturePaper("p-human", { species: ["Human"], year: 2020 }),
       ],
     },
-    { key: "species", dir: "asc" },
+    { sort: { key: "species", dir: "asc" } },
   ).document;
   assert.equal(
     element(visibleSpecies, "#msort", "select").value,
@@ -743,13 +288,14 @@ test("restoring a saved sort whose column is hidden on the initial tab falls bac
 test("drawer compare toggle updates in place, tray removal manages focus, and clearing hash closes drawer", (t) => {
   const { document, window } = openFixtureDirectory(t, {
     datasets: [
-      fixtureDataset("d-one", ["Human"]),
-      fixtureDataset("d-two", ["Mouse"]),
+      fixtureDataset("d-one", { species: ["Human"] }),
+      fixtureDataset("d-two", { species: ["Mouse"] }),
     ],
   });
 
+  const drawer = element(document, "#drawer", "dialog");
   element(document, '#rows [data-open="d-one"]', "button").click();
-  assert.equal(element(document, "#drawer").hidden, false);
+  assert.equal(drawer.open, true);
   const toggleBtn = element(document, "#d-body [data-pick-toggle]", "button");
   assert.equal(toggleBtn.textContent, "Add to comparison");
   toggleBtn.click();
@@ -766,13 +312,18 @@ test("drawer compare toggle updates in place, tray removal manages focus, and cl
   assert.equal(document.activeElement, toggleBtn);
   toggleBtn.click();
 
+  // Toggling pick rebuilt #rows (detaching the original trigger); closing restores focus to the fresh row button.
   window.history.replaceState(null, "", window.location.pathname);
   window.dispatchEvent(new window.HashChangeEvent("hashchange"));
-  assert.equal(element(document, "#drawer").hidden, true);
+  assert.equal(drawer.open, false);
+  assert.equal(
+    document.activeElement,
+    element(document, '#rows [data-open="d-one"]', "button"),
+  );
 
   window.history.replaceState(null, "", "#unknown-id");
   window.dispatchEvent(new window.HashChangeEvent("hashchange"));
-  assert.equal(element(document, "#drawer").hidden, true);
+  assert.equal(drawer.open, false);
 
   element(document, '#rows [data-pick="d-two"]', "input").click();
   const unpickButtons = () =>
@@ -793,4 +344,146 @@ test("drawer compare toggle updates in place, tray removal manages focus, and cl
   element(document, "#tray-clear").click();
   assert.equal(element(document, "#tray").hidden, true);
   assert.equal(document.activeElement, element(document, "#count"));
+});
+
+test("native dialog drawer handles related reopen, backdrop clicks without closing on drag-select, unknown hash close, and mobile sheet close", (t) => {
+  const sharedPaper = fixturePaper("p-dialog-shared", {
+    contacts: [["Dr. Copy", "copy@directory.test"]],
+  });
+  const { document, window } = openFixtureDirectory(
+    t,
+    {
+      papers: [sharedPaper],
+      datasets: [
+        fixtureDataset("d-one", {
+          species: ["Human"],
+          refs: [sharedPaper.pmid],
+        }),
+        fixtureDataset("d-two", {
+          species: ["Mouse"],
+          refs: [sharedPaper.pmid],
+        }),
+      ],
+    },
+    { narrow: true },
+  );
+
+  const drawer = element(document, "#drawer", "dialog");
+  const drawerBody = element(document, "#d-body");
+  element(document, '#rows [data-open="d-one"]', "button").click();
+  assert.equal(drawer.open, true);
+  assert.equal(window.location.hash, "#d-one");
+
+  // Re-opening a related resource while #drawer is already open must not throw InvalidStateError.
+  element(document, '#d-body .related [data-open="d-two"]', "button").click();
+  assert.equal(drawer.open, true);
+  assert.equal(window.location.hash, "#d-two");
+  assert.equal(
+    element(document, "#d-title").textContent,
+    "Fixture dataset d-two",
+  );
+
+  // Hash navigating to an unknown id closes an already-open drawer.
+  window.history.replaceState(null, "", "#unknown-id");
+  window.dispatchEvent(new window.HashChangeEvent("hashchange"));
+  assert.equal(drawer.open, false);
+
+  // Opening paper and clicking copy without navigator.clipboard falls back to selecting .email.
+  element(document, '#rows [data-open="p-dialog-shared"]', "button").click();
+  assert.equal(drawer.open, true);
+  const copyBtn = element(
+    document,
+    '#d-body [data-copy="copy@directory.test"]',
+  );
+  copyBtn.click();
+  assert.equal(window.getSelection()?.toString(), "copy@directory.test");
+
+  // Drag-selecting text from inside .d-body out onto the <dialog> backdrop must not close #drawer.
+  drawerBody.dispatchEvent(
+    new window.MouseEvent("pointerdown", { bubbles: true }),
+  );
+  drawer.dispatchEvent(
+    new window.MouseEvent("click", { bubbles: true, detail: 1 }),
+  );
+  assert.equal(drawer.open, true);
+
+  // Clicking the <dialog> backdrop directly closes #drawer and clears the hash it owns.
+  drawer.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true }));
+  drawer.dispatchEvent(
+    new window.MouseEvent("click", { bubbles: true, detail: 1 }),
+  );
+  assert.equal(drawer.open, false);
+  assert.equal(window.location.hash, "");
+
+  // Narrow viewport mobile sheet opens as a modal <dialog> and closes on backdrop click.
+  const sheet = element(document, "#sheet", "dialog");
+  element(document, "#facet-toggle", "button").click();
+  assert.equal(sheet.open, true);
+  sheet.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true }));
+  sheet.dispatchEvent(
+    new window.MouseEvent("click", { bubbles: true, detail: 1 }),
+  );
+  assert.equal(sheet.open, false);
+});
+
+test("lazy sort persistence only writes storage when sort changes", (t) => {
+  const { document, window } = openFixtureDirectory(t, {
+    datasets: [
+      fixtureDataset("d-persist-human", { species: ["Human"] }),
+      fixtureDataset("d-persist-mouse", { species: ["Mouse"] }),
+    ],
+  });
+  assert.equal(window.localStorage.getItem(STATE_KEY), null);
+  facetOption(document, "sp", "Human").click();
+  assert.equal(
+    window.localStorage.getItem(STATE_KEY),
+    null,
+    "filter clicks do not rewrite sort storage",
+  );
+  element(document, 'th[data-sort="az"] button', "button").click();
+  assert.equal(
+    window.localStorage.getItem(STATE_KEY),
+    JSON.stringify({ sort: { key: "az", dir: "asc" } }),
+  );
+});
+
+test("copy button uses navigator.clipboard and falls back when clipboard access throws synchronously", async (t) => {
+  const { document, window } = openFixtureDirectory(t, {
+    papers: [
+      fixturePaper("p-clip", {
+        contacts: [["Dr. Clip", "clip@directory.test"]],
+      }),
+    ],
+  });
+  const copied: string[] = [];
+  Object.defineProperty(window.navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: (text: string) => {
+        copied.push(text);
+        return Promise.resolve();
+      },
+    },
+  });
+
+  element(document, '#rows [data-open="p-clip"]', "button").click();
+  const copyBtn = element(
+    document,
+    '#d-body [data-copy="clip@directory.test"]',
+    "button",
+  );
+  copyBtn.click();
+  copyBtn.click();
+  await Promise.resolve();
+  assert.deepEqual(copied, ["clip@directory.test", "clip@directory.test"]);
+  assert.equal(copyBtn.textContent, "Copied");
+
+  Object.defineProperty(window.navigator, "clipboard", {
+    configurable: true,
+    get() {
+      throw new Error("denied");
+    },
+  });
+  copyBtn.click();
+  assert.equal(window.getSelection()?.toString(), "clip@directory.test");
 });

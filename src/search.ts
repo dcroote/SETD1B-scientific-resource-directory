@@ -1,16 +1,19 @@
 import type { Catalog } from "./catalog.ts";
 import { eligibleUses } from "./evidence.ts";
 import { html, type Html, type HtmlValue } from "./html.ts";
-import { titleOf } from "./presentation.ts";
+import { TOOL_KIND, titleOf } from "./presentation.ts";
 import type { Resource } from "./types.ts";
 
 export function searchText(r: Resource, catalog: Catalog) {
-  const fields: (string | number | null | undefined)[] = [
+  const fields: (string | number | undefined)[] = [
     titleOf(r),
     ...r.species,
     r.year,
     ...r.areas.map((id) => catalog.area(id).name),
-    ...r.refs.flatMap((id) => catalog.citation(id).authors),
+    ...r.refs.flatMap((id) => {
+      const pub = catalog.citation(id);
+      return [pub.au, ...pub.authors];
+    }),
     ...eligibleUses(r).flatMap((use) => [
       use.au,
       use.lab,
@@ -38,6 +41,7 @@ export function searchText(r: Resource, catalog: Catalog) {
         r.jr,
         r.pmid,
         r.kind,
+        catalog.taxonomy.paperGroups[r.group].name,
         r.alias,
         r.lang,
         r.milestone,
@@ -47,18 +51,11 @@ export function searchText(r: Resource, catalog: Catalog) {
       break;
     case "cell-line":
     case "organism":
-      fields.push(
-        r.plain,
-        r.holder,
-        r.caveat,
-        typeof r.confirm === "string" ? r.confirm : undefined,
-      );
+      fields.push(r.keywords, r.holder, r.caveat, r.confirm);
       break;
     case "antibody":
       fields.push(
-        r.target,
         r.usedIn,
-        r.brand,
         r.host,
         r.apps,
         r.react,
@@ -66,6 +63,12 @@ export function searchText(r: Resource, catalog: Catalog) {
         r.usesNote,
         r.rrid && `RRID:${r.rrid}`,
       );
+      break;
+    case "reagent":
+      fields.push(catalog.taxonomy.reagentClasses[r.rclass]);
+      break;
+    case "tool":
+      fields.push(TOOL_KIND[r.kind]);
       break;
   }
   return fields.filter(Boolean).join(" ").toLowerCase();
@@ -106,4 +109,5 @@ export function createQuery(input: string) {
     },
   };
 }
+
 export type Query = ReturnType<typeof createQuery>;

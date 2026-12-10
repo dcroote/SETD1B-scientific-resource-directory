@@ -4,14 +4,13 @@
 // configured gene; pnpm test:example runs it with the made-up symbol in examples/content/.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 
 const { site } = content;
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = resolve(import.meta.dirname, "..");
 
 // The engine's own source: the page template and the TypeScript and CSS in src/ and scripts/.
 const sourceFolders = ["src", "scripts"];

@@ -19,42 +19,46 @@ file built in `dist/`.
 
 Everything specific to SETD1B lives in `content/`. The rest is the directory
 itself and names no gene, so another directory can reuse it by replacing
-`content/`. The page, the build and the tests read a content folder only through
-its `index.ts`, which exports the site settings, taxonomy and data as one
-`content` object; `createCatalog(content)` hands them to the rest of the code.
+`content/`. At runtime, the page, the build and the tests read a content folder
+only through its `index.ts`, which exports the site settings, taxonomy and data
+as one `content` object; `createCatalog(content)` hands them to the rest of the
+code. (`src/types.ts` also imports `#content/taxonomy.ts` as a type so
+TypeScript can check literal taxonomy ids in each record.)
 They import it through the `#content/*` alias in `package.json`, which points at `content/` by default and at
 `examples/content/` under Node's `--conditions=example`. CI tests and builds
 that example as a second directory, with its own taxonomy and the made-up gene
 EXMPL1, so code that assumes SETD1B content fails there.
 
-| Path                                   | What it is                                                           |
-| -------------------------------------- | -------------------------------------------------------------------- |
-| `content/index.ts`                     | The `content` object: site settings, taxonomy and data together      |
-| `content/config.ts`                    | Gene, title, organization, condition, scope note and brand palette   |
-| `content/taxonomy.ts`                  | Research areas, paper groups and reagent classes                     |
-| `content/data/`                        | The curated entries, one file per kind of record, and `asOf`         |
-| `content/data.test.ts`                 | Checks on particular SETD1B records                                  |
-| `content/logo.svg`, `favicon.svg`      | Header logo and browser-tab icon                                     |
-| `examples/content/`                    | A second, minimal directory: a starting point and a CI check         |
-| `index.html`                           | Page template; the build fills its `{{placeholders}}` from `content` |
-| `src/types.ts`                         | Types for curated entries, content, normalized resources and config  |
-| `src/catalog.ts`                       | Normalizes raw entries and indexes publications by PMID and DOI      |
-| `src/app.ts`, `src/dom.ts`             | Directory events, tabs, filters and selection                        |
-| `src/search.ts`, `src/presentation.ts` | Search indexing, highlighting and shared display labels              |
-| `src/evidence.ts`                      | Evidence scores and application-level findings used across views     |
-| `src/details.ts`, `src/comparison.ts`  | Resource detail and comparison views                                 |
-| `src/theme.ts`, `src/main.ts`          | Browser entry points for the initial theme and directory             |
-| `src/storage.ts`                       | Browser storage keys for the theme and sort                          |
-| `src/styles.css`                       | Layout and component styles, including light and dark themes         |
-| `scripts/build.ts`, `scripts/serve.ts` | Build the single-file release and serve a local preview              |
-| `scripts/page.ts`                      | The template's placeholder values: metadata, JSON-LD and palette     |
-| `scripts/agent-files.ts`               | `data.json` and `llms.txt`: the records for AI agents and scripts    |
-| `scripts/check-data.test.ts`           | Integrity checks on any directory's data                             |
-| `scripts/directory.test.ts`            | Interaction tests for the built page and newly curated entries       |
-| `scripts/fixtures.ts`                  | Records the tests add, so they work with any directory's data        |
-| `scripts/search.test.ts`               | Query matching and highlighted text                                  |
-| `scripts/agent-files.test.ts`          | Checks that `data.json` and `llms.txt` match what the page shows     |
-| `scripts/content-boundary.test.ts`     | Fails if `index.html`, `src/` or `scripts/` names the gene           |
+| Path                                                      | What it is                                                            |
+| --------------------------------------------------------- | --------------------------------------------------------------------- |
+| `content/index.ts`                                        | The `content` object: site settings, taxonomy and data together       |
+| `content/config.ts`                                       | Gene, title, organization, condition, scope note and brand palette    |
+| `content/taxonomy.ts`                                     | Research areas, paper groups and reagent classes                      |
+| `content/data/`                                           | The curated entries, one file per kind of record, and `asOf`          |
+| `content/data.test.ts`                                    | Checks on particular SETD1B records                                   |
+| `content/logo.svg`, `favicon.svg`                         | Header logo and browser-tab icon                                      |
+| `examples/content/`                                       | A second, minimal directory: a starting point and a CI check          |
+| `index.html`                                              | Page template; the build fills its `{{placeholders}}` from `content`  |
+| `src/types.ts`                                            | Types for curated entries, content, normalized resources and config   |
+| `src/catalog.ts`                                          | Normalizes raw entries and indexes publications by PMID and DOI       |
+| `src/app.ts`, `src/drawer.ts`                             | Directory events, tabs, filters, selection, detail drawer and sheet   |
+| `src/dom.ts`, `src/html.ts`                               | DOM lookup helpers and safe HTML template rendering                   |
+| `src/facets.ts`, `src/sorting.ts`                         | Facet definitions, row filtering and table/mobile sorting             |
+| `src/table.ts`, `src/ui.ts`                               | Table, tab, facet, tray and shared UI fragment renderers              |
+| `src/search.ts`, `src/presentation.ts`                    | Search indexing, highlighting and shared display labels               |
+| `src/evidence.ts`                                         | Evidence scores and application-level findings used across views      |
+| `src/details.ts`, `src/comparison.ts`                     | Resource detail and comparison views                                  |
+| `src/theme.ts`, `src/main.ts`                             | Browser entry points for the initial theme and directory              |
+| `src/storage.ts`                                          | Browser storage keys and safe accessors for the theme and sort        |
+| `src/styles.css`                                          | Layout and component styles, including light and dark themes          |
+| `scripts/build.ts`, `scripts/serve.ts`                    | Build the single-file release and serve a local preview               |
+| `scripts/page.ts`                                         | The template's placeholder values: metadata, JSON-LD and palette      |
+| `scripts/agent-files.ts`                                  | `data.json` and `llms.txt`: the records for AI agents and scripts     |
+| `scripts/fixtures.ts`, `scripts/dom-harness.ts`           | Fixture builders and JSDOM test harness shared across tests           |
+| `scripts/check-data.test.ts`                              | Integrity checks on any directory's data                              |
+| `scripts/directory.test.ts`, `directory-controls.test.ts` | Interaction tests for the built page, filters, sort, drawer and sheet |
+| `scripts/*.test.ts`                                       | Unit and tooling tests for catalog, evidence, search, views and CLI   |
+| `scripts/content-boundary.test.ts`                        | Fails if `index.html`, `src/` or `scripts/` names the gene            |
 
 ## Working on it
 
@@ -108,8 +112,7 @@ When entry data changes, set `asOf` in `content/data/index.ts` to the time of
 the change (UTC).
 
 Each research area, paper group and reagent class used in the data must be listed
-in `content/taxonomy.ts`; TypeScript rejects any other id. `areaAliases` maps
-finer-grained ids curators may also use in `areas` to the area they belong to.
+in `content/taxonomy.ts`; TypeScript rejects any other id.
 `antibody` is reserved as a reagent class: the Reagent type filter lists
 antibodies under it. Each reagent declares
 its filter class in `rclass`. An entry with no cited papers

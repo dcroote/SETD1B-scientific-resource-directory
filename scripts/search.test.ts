@@ -1,27 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
-import { createCatalog } from "../src/catalog.ts";
 import { createQuery, searchText } from "../src/search.ts";
 import type { DirectoryData } from "../src/types.ts";
 import {
+  catalogOf,
+  entryById,
   fixtureAntibody,
   fixtureCellLine,
   fixtureDataset,
   fixtureOrganism,
   fixturePaper,
   fixtureReagent,
+  fixtureTool,
+  fixtureUse,
+  reagentClass,
 } from "./fixtures.ts";
 
-function searchIndexFor(add: (data: DirectoryData) => void) {
-  const data = structuredClone(content.data);
-  add(data);
-  const catalog = createCatalog({ ...content, data });
-  return (id: string) => {
-    const record = catalog.all.find((r) => r.id === id);
-    assert.ok(record);
-    return searchText(record, catalog);
-  };
+function searchIndexFor(partial: Partial<DirectoryData>) {
+  const catalog = catalogOf(partial);
+  return (id: string) => searchText(entryById(catalog, id), catalog);
 }
 
 test("highlighting matches the visible text of names containing punctuation", () => {
@@ -55,26 +53,24 @@ test("one-letter search terms filter results and keep their original display", (
 });
 
 test("an antibody is found by its RRID, with or without the prefix", () => {
-  const indexOf = searchIndexFor((data) =>
-    data.antibodies.push({
-      ...fixtureAntibody("a-fixture-rrid"),
-      rrid: "AB_0000000",
-    }),
-  );
+  const indexOf = searchIndexFor({
+    antibodies: [fixtureAntibody("a-fixture-rrid", { rrid: "AB_0000000" })],
+  });
   const indexed = indexOf("a-fixture-rrid");
   for (const input of ["AB_0000000", "RRID:AB_0000000", "rrid:ab_0000000"])
     assert.ok(createQuery(input).matches(indexed), input);
 });
 
 test("searchText indexes antibody host, vendorVal and usesNote", () => {
-  const indexOf = searchIndexFor((data) =>
-    data.antibodies.push({
-      ...fixtureAntibody("a-fixture-details"),
-      host: "Rabbit monoclonal (clone EPR9999)",
-      vendorVal: "Knockout-validated in HAP1",
-      usesNote: "Specificity confirmed by peptide block",
-    }),
-  );
+  const indexOf = searchIndexFor({
+    antibodies: [
+      fixtureAntibody("a-fixture-details", {
+        host: "Rabbit monoclonal (clone EPR9999)",
+        vendorVal: "Knockout-validated in HAP1",
+        usesNote: "Specificity confirmed by peptide block",
+      }),
+    ],
+  });
   const indexed = indexOf("a-fixture-details");
   for (const input of [
     "monoclonal",
@@ -86,45 +82,83 @@ test("searchText indexes antibody host, vendorVal and usesNote", () => {
     assert.ok(createQuery(input).matches(indexed), input);
 });
 
-test("searchText indexes model caveat and string confirm without indexing boolean confirm", () => {
-  const indexOf = searchIndexFor((data) => {
-    data.cellLines.push({
-      ...fixtureCellLine("c-fixture-meta", "Fixture line"),
-      caveat: "Heterozygous clone only",
-      confirm: "Request genotype sheet before shipping",
-    });
-    data.organisms.push({
-      ...fixtureOrganism("o-fixture-meta", "Fixture strain"),
-      caveat: "Embryonic lethal homozygote",
-      confirm: true,
-    });
+test("searchText indexes model keywords, caveat, and confirm", () => {
+  const indexOf = searchIndexFor({
+    cellLines: [
+      fixtureCellLine("c-fixture-meta", {
+        name: "Fixture line",
+        keywords: "hESC haploinsufficiency",
+        caveat: "Heterozygous clone only",
+        confirm: "Request genotype sheet before shipping.",
+      }),
+    ],
+    organisms: [
+      fixtureOrganism("o-fixture-meta", {
+        name: "Fixture strain",
+        caveat: "Embryonic lethal homozygote",
+      }),
+    ],
   });
 
   const cellIndexed = indexOf("c-fixture-meta");
-  for (const input of ["heterozygous clone", "genotype sheet"])
+  for (const input of [
+    "hESC",
+    "haploinsufficiency",
+    "heterozygous clone",
+    "genotype sheet",
+  ])
     assert.ok(createQuery(input).matches(cellIndexed), input);
 
   const organismIndexed = indexOf("o-fixture-meta");
   assert.ok(createQuery("embryonic lethal").matches(organismIndexed));
-  assert.equal(createQuery("true").matches(organismIndexed), false);
+});
+
+test("searchText indexes citation au for empty-author refs, paper group, reagent class, and tool kind", () => {
+  const paper = fixturePaper("p-fixture-no-authors", {
+    au: "SolitaryAuthor X",
+    authors: [],
+  });
+  const indexOf = searchIndexFor({
+    papers: [paper],
+    datasets: [fixtureDataset("d-fixture-empty-ref", { refs: [paper.pmid] })],
+    reagents: [fixtureReagent("rg-fixture-class")],
+    tools: [fixtureTool("t-fixture-sw", { kind: "software" })],
+  });
+
+  assert.ok(
+    createQuery("SolitaryAuthor").matches(indexOf("d-fixture-empty-ref")),
+  );
+  assert.ok(
+    createQuery(content.taxonomy.paperGroups[paper.group].name).matches(
+      indexOf("p-fixture-no-authors"),
+    ),
+  );
+  assert.ok(
+    createQuery(content.taxonomy.reagentClasses[reagentClass]).matches(
+      indexOf("rg-fixture-class"),
+    ),
+  );
+  assert.ok(createQuery("software").matches(indexOf("t-fixture-sw")));
 });
 
 test("searchText indexes paper lang, paper milestone and resource link labels", () => {
-  const indexOf = searchIndexFor((data) => {
-    data.papers.push({
-      ...fixturePaper("p-fixture-meta", 99000901),
-      lang: "Japanese",
-      milestone: "First longitudinal cohort",
-    });
-    data.datasets.push({
-      ...fixtureDataset("d-fixture-links"),
-      links: [
-        {
-          label: "Supplementary count matrix",
-          url: "https://directory.test/url-only-token",
-        },
-      ],
-    });
+  const indexOf = searchIndexFor({
+    papers: [
+      fixturePaper("p-fixture-meta", {
+        lang: "Japanese",
+        milestone: "First longitudinal cohort",
+      }),
+    ],
+    datasets: [
+      fixtureDataset("d-fixture-links", {
+        links: [
+          {
+            label: "Supplementary count matrix",
+            url: "https://directory.test/url-only-token",
+          },
+        ],
+      }),
+    ],
   });
 
   const paperIndexed = indexOf("p-fixture-meta");
@@ -137,62 +171,54 @@ test("searchText indexes paper lang, paper milestone and resource link labels", 
 });
 
 test("searchText indexes non-excluded uses and omits excluded uses", () => {
-  const baseUse = {
-    year: 2025,
-    jr: "Fixture journal",
-    src: "Fixture",
-  };
-  const indexOf = searchIndexFor((data) => {
-    data.antibodies.push({
-      ...fixtureAntibody("a-fixture-uses"),
-      uses: [
-        {
-          ...baseUse,
-          status: "verified",
-          au: "Kowalski M",
-          lab: "Northstar Chromatin Lab",
-          app: "CUT&Tag",
-          sample: "Primary cortical neurons",
-          pmid: 99123456,
-          doi: "10.5555/use-verified-doi",
-        },
-        {
-          ...baseUse,
-          status: "listed",
-          au: "Okafor C",
-          lab: "Bayside Proteomics",
-          app: "Co-IP",
-          sample: "HEK293T nuclear extract",
-          pmid: null,
-          doi: "10.5555/use-listed-doi",
-        },
-        {
-          ...baseUse,
-          status: "excluded",
-          au: "ExcludedAuthor Z",
-          lab: "ExcludedLabName",
-          app: "ExcludedAssay",
-          sample: "ExcludedSampleType",
-          pmid: 99887766,
-          doi: "10.5555/use-excluded-doi",
-        },
-      ],
-    });
-    data.reagents.push({
-      ...fixtureReagent("rg-fixture-uses", ["Human"]),
-      uses: [
-        {
-          ...baseUse,
-          status: "partial",
-          au: "Sato K",
-          lab: "Midtown Assay Core",
-          app: "Pull-down",
-          sample: "Induced neurons",
-          pmid: 99234567,
-          doi: "10.5555/use-reagent-doi",
-        },
-      ],
-    });
+  const indexOf = searchIndexFor({
+    antibodies: [
+      fixtureAntibody("a-fixture-uses", {
+        uses: [
+          fixtureUse({
+            status: "verified",
+            au: "Kowalski M",
+            lab: "Northstar Chromatin Lab",
+            app: "CUT&Tag",
+            sample: "Primary cortical neurons",
+            pmid: 99123456,
+            doi: "10.5555/use-verified-doi",
+          }),
+          fixtureUse({
+            status: "listed",
+            au: "Okafor C",
+            lab: "Bayside Proteomics",
+            app: "Co-IP",
+            sample: "HEK293T nuclear extract",
+            doi: "10.5555/use-listed-doi",
+          }),
+          fixtureUse({
+            status: "excluded",
+            au: "ExcludedAuthor Z",
+            lab: "ExcludedLabName",
+            app: "ExcludedAssay",
+            sample: "ExcludedSampleType",
+            pmid: 99887766,
+            doi: "10.5555/use-excluded-doi",
+          }),
+        ],
+      }),
+    ],
+    reagents: [
+      fixtureReagent("rg-fixture-uses", {
+        uses: [
+          fixtureUse({
+            status: "partial",
+            au: "Sato K",
+            lab: "Midtown Assay Core",
+            app: "Pull-down",
+            sample: "Induced neurons",
+            pmid: 99234567,
+            doi: "10.5555/use-reagent-doi",
+          }),
+        ],
+      }),
+    ],
   });
 
   const abIndexed = indexOf("a-fixture-uses");
