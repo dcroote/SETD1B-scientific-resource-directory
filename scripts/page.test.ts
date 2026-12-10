@@ -2,14 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { content } from "#content/index.ts";
 import { omit } from "./fixtures.ts";
-import {
-  faviconUri,
-  fill,
-  jsonLd,
-  logoSvg,
-  paletteCss,
-  placeholders,
-} from "./page.ts";
+import { faviconUri, fill, logoSvg, paletteCss, placeholders } from "./page.ts";
+import type { SiteConfig } from "../src/types.ts";
+
+const svgFiles = { logo: "<svg><rect/></svg>", favicon: "<svg><rect/></svg>" };
+const jsonLd = (site: SiteConfig, asOf: string) =>
+  placeholders(site, asOf, svgFiles).jsonLd;
 
 test("paletteCss emits light-dark custom properties for every brand token", () => {
   const css = paletteCss(content.site.palette);
@@ -132,10 +130,7 @@ test("fill substitutes known placeholders and throws on unknown placeholders", (
 });
 
 test("placeholders populates build-time asOfIso and asOfLabel consistently", () => {
-  const values = placeholders(content.site, "2026-04-12T08:05:30Z", {
-    logo: "<svg><rect/></svg>",
-    favicon: "<svg><rect/></svg>",
-  });
+  const values = placeholders(content.site, "2026-04-12T08:05:30Z", svgFiles);
   assert.equal(values.asOfIso, "2026-04-12T08:05:30Z");
   assert.equal(values.asOfLabel, "2026-04-12 08:05 UTC");
 });

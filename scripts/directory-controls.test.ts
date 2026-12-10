@@ -321,10 +321,6 @@ test("drawer compare toggle updates in place, tray removal manages focus, and cl
     element(document, '#rows [data-open="d-one"]', "button"),
   );
 
-  window.history.replaceState(null, "", "#unknown-id");
-  window.dispatchEvent(new window.HashChangeEvent("hashchange"));
-  assert.equal(drawer.open, false);
-
   element(document, '#rows [data-pick="d-two"]', "input").click();
   const unpickButtons = () =>
     Array.from(

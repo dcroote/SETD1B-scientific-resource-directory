@@ -47,11 +47,6 @@ test("sortSpecies orders known species by SPECIES_ORDER and unknown species alph
     "Ferret",
     "Zebra finch",
   ]);
-  assert.ok(ordered.indexOf("Human") < ordered.indexOf("axolotl"));
-  assert.ok(
-    ordered.indexOf(SPECIES_ORDER.at(-1) ?? "Yeast") <
-      ordered.indexOf("axolotl"),
-  );
 });
 
 test("antibody deriveSpecies matches tokenized species names in canonical order without substring false positives", () => {

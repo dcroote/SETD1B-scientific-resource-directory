@@ -35,7 +35,6 @@ EXMPL1, so code that assumes SETD1B content fails there.
 | `content/config.ts`                                       | Gene, title, organization, condition, scope note and brand palette    |
 | `content/taxonomy.ts`                                     | Research areas, paper groups and reagent classes                      |
 | `content/data/`                                           | The curated entries, one file per kind of record, and `asOf`          |
-| `content/data.test.ts`                                    | Checks on particular SETD1B records                                   |
 | `content/logo.svg`, `favicon.svg`                         | Header logo and browser-tab icon                                      |
 | `examples/content/`                                       | A second, minimal directory: a starting point and a CI check          |
 | `index.html`                                              | Page template; the build fills its `{{placeholders}}` from `content`  |

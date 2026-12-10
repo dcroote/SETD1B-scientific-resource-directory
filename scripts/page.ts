@@ -67,7 +67,8 @@ export const faviconUri = (svg: string) =>
     .replace(/"/g, "'")
     .replace(/[%#<>]/g, encodeURIComponent);
 
-function jsonLdFor(site: SiteConfig, dateModified: string) {
+// schema.org structured data for the page, safe to place inside a <script> element.
+function jsonLd(site: SiteConfig, dateModified: string) {
   const { condition } = site;
   const data = {
     "@context": "https://schema.org",
@@ -101,17 +102,12 @@ function jsonLdFor(site: SiteConfig, dateModified: string) {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
-// schema.org structured data for the page, safe to place inside a <script> element.
-export function jsonLd(site: SiteConfig, asOf: string) {
-  return jsonLdFor(site, parseAsOfIso(asOf));
-}
-
 // Every placeholder in index.html, given the content folder's logo and favicon files.
 export function placeholders(
   site: SiteConfig,
   asOf: string,
   files: { logo: string; favicon: string },
-): Record<string, string> {
+) {
   const [themeColorLight, themeColorDark] = site.palette.bg;
   const asOfIso = parseAsOfIso(asOf);
   const asOfLabel = `${asOfIso.slice(0, 16).replace("T", " ")} UTC`;
@@ -126,7 +122,7 @@ export function placeholders(
     themeColorDark: escapeHtml(themeColorDark),
     favicon: escapeHtml(faviconUri(files.favicon)),
     logo: logoSvg(files.logo),
-    jsonLd: jsonLdFor(site, asOfIso),
+    jsonLd: jsonLd(site, asOfIso),
     asOfIso: escapeHtml(asOfIso),
     asOfLabel: escapeHtml(asOfLabel),
     dataFile: DATA_FILE,
