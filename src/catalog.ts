@@ -1,3 +1,4 @@
+import { eligibleUses } from "./evidence.ts";
 import type {
   Area,
   CitationId,
@@ -7,6 +8,7 @@ import type {
   Publication,
   RawResource,
   Resource,
+  Use,
 } from "./types.ts";
 
 export const SPECIES_ORDER = [
@@ -20,14 +22,21 @@ export const SPECIES_ORDER = [
   "C. elegans",
   "Yeast",
 ];
-const speciesByName = new Map(
-  SPECIES_ORDER.map((name) => [name.toLowerCase(), name]),
+const speciesTokens = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(" ")} `;
+const speciesKeys = SPECIES_ORDER.map(
+  (name) => [name, speciesTokens(name)] as const,
 );
+
+const citationIds = ({ pmid, doi }: Publication | Use): CitationId[] =>
+  [pmid, doi].filter((id) => id != null);
 
 function indexPublications(papers: Publication[], stubs: Publication[]) {
   const byId = new Map<CitationId, Publication>();
-  const identifiers = (p: Publication) =>
-    [p.pmid, p.doi].filter((id) => id != null);
   function register(ids: CitationId[], publication: Publication) {
     for (const id of ids) {
       const existing = byId.get(id);
@@ -36,19 +45,15 @@ function indexPublications(papers: Publication[], stubs: Publication[]) {
       byId.set(id, publication);
     }
   }
-  for (const paper of papers) register(identifiers(paper), paper);
+  for (const paper of papers) register(citationIds(paper), paper);
   for (const stub of stubs) {
-    const ids = identifiers(stub);
+    const ids = citationIds(stub);
     const existing = ids
       .map((id) => byId.get(id))
       .find((publication) => publication !== undefined);
     register(ids, existing ?? stub);
   }
-  return (id: CitationId) => {
-    const paper = byId.get(id);
-    if (!paper) throw new Error(`Unknown publication ${id}`);
-    return paper;
-  };
+  return byId;
 }
 
 export function createCatalog({ site, taxonomy, data }: Content) {
@@ -59,11 +64,10 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     )
       return ["Human"];
     if (resource.type === "antibody") {
-      const names = resource.react
-        .toLowerCase()
-        .split(/[^a-z]+/)
-        .map((word) => speciesByName.get(word));
-      return [...new Set(names.filter((name) => name !== undefined))];
+      const tokens = speciesTokens(resource.react);
+      return speciesKeys
+        .filter(([, key]) => tokens.includes(key))
+        .map(([name]) => name);
     }
     return [];
   }
@@ -111,7 +115,12 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     ...patients,
     ...gaps,
   ];
-  const citation = indexPublications(papers, data.citationStubs);
+  const citationIndex = indexPublications(papers, data.citationStubs);
+  function citation(id: CitationId) {
+    const paper = citationIndex.get(id);
+    if (!paper) throw new Error(`Unknown publication ${id}`);
+    return paper;
+  }
   const areasById = new Map<string, Content["taxonomy"]["areas"][number]>(
     taxonomy.areas.map((a) => [a.id, a]),
   );
@@ -120,17 +129,26 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     if (!label) throw new Error("Unknown research area: " + id);
     return label;
   }
+  function publicationsOf(entry: Resource): Publication[] {
+    return [
+      ...new Set([
+        ...(entry.type === "paper" ? [entry] : []),
+        ...entry.refs.map(citation),
+        ...eligibleUses(entry)
+          .flatMap(citationIds)
+          .map((id) => citationIndex.get(id))
+          .filter((pub) => pub !== undefined),
+      ]),
+    ];
+  }
+  const publicationsByEntryId = new Map(
+    all.map((entry) => [entry.id, publicationsOf(entry)]),
+  );
   function relatedTo(resource: Resource) {
-    const cited = new Set(
-      resource.type === "paper"
-        ? [citation(resource.pmid ?? resource.doi)]
-        : resource.refs.map(citation),
-    );
+    const cited = new Set(publicationsByEntryId.get(resource.id));
     const others = all.filter((entry) => entry.id !== resource.id);
-    const linked = others.filter(
-      (entry) =>
-        (entry.type === "paper" && cited.has(entry)) ||
-        entry.refs.some((id) => cited.has(citation(id))),
+    const linked = others.filter((entry) =>
+      publicationsByEntryId.get(entry.id)?.some((pub) => cited.has(pub)),
     );
     const same = others
       .filter(

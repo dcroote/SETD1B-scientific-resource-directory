@@ -116,7 +116,7 @@ export const isReagent = (r: Resource) =>
 export const isReview = (r: Resource) =>
   r.type === "paper" && r.kind === "Review";
 export function shortCitation({ au, year }: Publication): Html {
-  return html`${au.split(" ", 1)[0] ?? au} ${year}`;
+  return html`${au.trim().replace(/\s+\S+$/, "")} ${year}`;
 }
 
 export const compareButtonLabel = (selected: boolean) =>

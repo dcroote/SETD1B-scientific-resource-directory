@@ -112,7 +112,7 @@ function strength(
   return {
     score: 0,
     label: "No published use",
-    explanation: `No publication using this item was found in the ${fullTextPapers} full-text ${site.gene} papers or the vendor’s citation list.`,
+    explanation: `No published use in the ${fullTextPapers} full-text ${site.gene} papers is listed yet.`,
   };
 }
 
