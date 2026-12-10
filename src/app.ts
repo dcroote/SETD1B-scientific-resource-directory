@@ -1,7 +1,15 @@
-import { SPECIES_ORDER, type Catalog } from "./catalog.ts";
+import type { Catalog } from "./catalog.ts";
 import { comparisonHtml } from "./comparison.ts";
 import { detailHtml } from "./details.ts";
-import { EVIDENCE_LEVELS, evaluateEvidence } from "./evidence.ts";
+import { evaluateEvidence } from "./evidence.ts";
+import {
+  FACET_KEYS,
+  activeFilterChips,
+  createFacets,
+  facetApplies,
+  isFacetKey,
+  type FacetKey,
+} from "./facets.ts";
 import {
   html,
   joinHtml,
@@ -12,8 +20,8 @@ import {
 } from "./html.ts";
 import {
   applicationBadges,
+  compareButtonLabel,
   evidenceChip,
-  ACCESS,
   TYPE_PLURAL,
   accessFor,
   titleOf,
@@ -25,46 +33,33 @@ import {
   type DirectoryRow,
 } from "./presentation.ts";
 import { createQuery, searchText, type Query } from "./search.ts";
+import {
+  DEFAULT_SORT,
+  compareRows,
+  defaultSortDir,
+  isSort,
+  isSortKey,
+  mobileSortFor,
+  mobileSortOptions,
+  sortForColumns,
+  sortOptionValue,
+  type OptionalColumn,
+  type Sort,
+} from "./sorting.ts";
 import type { Paper, Resource } from "./types.ts";
 import { element } from "./dom.ts";
 import { STATE_KEY, THEME_KEY } from "./storage.ts";
 
-type FacetKey = "areas" | "access" | "sp" | "ev" | "rtype";
-const facetKeys: readonly FacetKey[] = ["areas", "access", "sp", "ev", "rtype"];
-const sortValues = {
-  az: (r: DirectoryRow) => titleOf(r).toLowerCase(),
-  species: (r: DirectoryRow) => r.species.join(", ") || "~",
-  year: (r: DirectoryRow) => r.year ?? 0,
-  access: (r: DirectoryRow) => accessFor(r)?.rank ?? 9,
-  evidence: ({ evidence }: DirectoryRow) =>
-    evidence ? evidence.score * 1000 + evidence.eligibleCount : -1,
-};
-type SortKey = keyof typeof sortValues;
-interface Sort {
-  key: SortKey;
-  dir: "asc" | "desc";
-}
-function isSortKey(value: unknown): value is SortKey {
-  return typeof value === "string" && Object.hasOwn(sortValues, value);
-}
-function isSort(value: unknown): value is Sort {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "key" in value &&
-    isSortKey(value.key) &&
-    "dir" in value &&
-    (value.dir === "asc" || value.dir === "desc")
-  );
-}
 export function startDirectory(catalog: Catalog, document: Document) {
   const window = document.defaultView;
   if (!window) throw new Error("Directory needs a document with a window");
   const { location, history, navigator, MutationObserver } = window;
-  const { site, taxonomy, citation, asOf } = catalog;
-  const reagentClasses = { antibody: "Antibodies", ...taxonomy.reagentClasses };
+  const { site, citation, asOf } = catalog;
   const $ = (selector: string) => element(document, selector);
   const query = element(document, "#q", "input");
+  const msort = element(document, "#msort", "select");
+  const focusNext = (selector: string) =>
+    (document.querySelector<HTMLElement>(selector) ?? $("#count")).focus();
   const closest = (event: Event, selector: string) => {
     const target = event.target;
     const control =
@@ -93,13 +88,6 @@ export function startDirectory(catalog: Catalog, document: Document) {
       : r.type === "antibody"
         ? html`${r.brand} anti-${r.antigen} <span class="mono">${r.name}</span>`
         : state.query.highlight(titleOf(r));
-  const EVLEVELS = EVIDENCE_LEVELS.map(({ score, name }) => ({
-    id: String(score),
-    name,
-  }));
-  const SPECIES = [...new Set(catalog.all.flatMap((r) => r.species))]
-    .sort((a, b) => SPECIES_ORDER.indexOf(a) - SPECIES_ORDER.indexOf(b))
-    .map((x) => ({ id: x, name: x }));
   const spNote = (r: Resource) =>
     r.type === "antibody" ? "reactivity" : isReview(r) ? "covered" : "";
   const speciesCell = (r: Resource): Html =>
@@ -122,51 +110,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     rows: DirectoryRow[];
     facets: FacetKey[];
   }
-  const FACETS: Record<
-    FacetKey,
-    {
-      options: readonly { id: string; name: string }[];
-      values: (r: DirectoryRow) => string[];
-    }
-  > = {
-    areas: { options: taxonomy.areas, values: (r) => r.areas },
-    access: {
-      options: ACCESS,
-      values: (r) => {
-        const access = accessFor(r);
-        return access ? [access.id] : [];
-      },
-    },
-    sp: { options: SPECIES, values: (r) => r.species },
-    ev: {
-      options: EVLEVELS,
-      values: (r) => (r.evidence ? [String(r.evidence.score)] : []),
-    },
-    rtype: {
-      options: Object.entries(reagentClasses).map(([id, name]) => ({
-        id,
-        name,
-      })),
-      values: (r) =>
-        r.type === "antibody"
-          ? ["antibody"]
-          : r.type === "reagent"
-            ? [r.rclass]
-            : [],
-    },
-  };
-  // A filter applies when every row has a value and at least one choice narrows the tab.
-  function facetApplies(
-    rows: DirectoryRow[],
-    valuesOf: (r: DirectoryRow) => string[],
-  ) {
-    const valuesByRow = rows.map(valuesOf);
-    if (valuesByRow.some((values) => !values.length)) return false;
-    const choices = new Set(valuesByRow.flat());
-    return [...choices].some((choice) =>
-      valuesByRow.some((values) => !values.includes(choice)),
-    );
-  }
+  const facets = createFacets(catalog);
   const tabDefinitions: {
     id: string;
     name: string;
@@ -185,12 +129,19 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const TABS: Tab[] = tabDefinitions.map(
     ({ id, name, matches = (r: DirectoryRow) => r.type === id }) => {
       const rows = all.filter(matches);
-      const facets = facetKeys.filter((key) =>
-        facetApplies(rows, FACETS[key].values),
+      const tabFacets = FACET_KEYS.filter((key) =>
+        facetApplies(rows, facets[key].values),
       );
-      return { id, name, rows, facets };
+      return { id, name, rows, facets: tabFacets };
     },
   );
+
+  function visibleColumns(tab: Tab): Record<OptionalColumn, boolean> {
+    return {
+      species: tab.facets.includes("sp"), // column shows where the Species filter does
+      evidence: tab.rows.some((r) => r.evidence), // evidence key and column only where something has evidence
+    };
+  }
 
   const initialTab = TABS[0];
   if (!initialTab) throw new Error("No directory tabs");
@@ -209,14 +160,14 @@ export function startDirectory(catalog: Catalog, document: Document) {
       ev: new Set(),
       rtype: new Set(),
     },
-    sort: { key: "year", dir: "desc" },
+    sort: DEFAULT_SORT,
   };
   try {
     const s: unknown = JSON.parse(
       window.localStorage.getItem(STATE_KEY) || "null",
     );
     if (s && typeof s === "object" && "sort" in s && isSort(s.sort))
-      state.sort = s.sort;
+      state.sort = sortForColumns(s.sort, visibleColumns(state.tab));
   } catch {
     /* storage unavailable */
   }
@@ -240,7 +191,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
       (r) =>
         state.query.matches(r.searchText) &&
         active.every((key) =>
-          FACETS[key].values(r).some((value) => state.filters[key].has(value)),
+          facets[key].values(r).some((value) => state.filters[key].has(value)),
         ),
     );
   }
@@ -281,7 +232,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
     $("#panel").setAttribute("aria-labelledby", "tab-" + state.tab.id);
   }
   function renderOptions(key: FacetKey) {
-    const { options, values } = FACETS[key];
+    const { options, values } = facets[key];
     const selected = state.filters[key];
     const available = new Set(state.tab.rows.flatMap(values));
     const matching = filteredRows(state.tab, key);
@@ -291,8 +242,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
         .filter((it) => selected.has(it.id) || available.has(it.id))
         .map((it) => {
           const n = matching.filter((r) => values(r).includes(it.id)).length;
-          const id = `f-${key}-${it.id}`;
-          return html`<label class="opt${n ? "" : " zero"}" for="${id}"><input type="checkbox" id="${id}" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${it.name}<span class="n">${n}</span></label>`;
+          return html`<label class="opt${n ? "" : " zero"}"><input type="checkbox" data-key="${key}" value="${it.id}" ${selected.has(it.id) ? "checked" : ""}>${it.name}<span class="n">${n}</span></label>`;
         }),
     );
   }
@@ -342,23 +292,21 @@ export function startDirectory(catalog: Catalog, document: Document) {
         : ""
     }</span>`;
   }
-  function sorted(rows: DirectoryRow[]) {
-    const { key, dir } = state.sort,
-      k = dir === "asc" ? 1 : -1;
-    const v = sortValues[key];
-    return rows.sort((a, b) => {
-      const x = v(a),
-        y = v(b);
-      return (x < y ? -1 : x > y ? 1 : 0) * k || (b.year || 0) - (a.year || 0);
-    });
-  }
   function renderTable() {
-    const showSp = state.tab.facets.includes("sp"); // column shows where the Species filter does
-    const showEv = state.tab.rows.some((r) => r.evidence); // evidence key and column only where something has evidence
-    $("table.res").classList.toggle("noev", !showEv);
-    $(".evlegend").hidden = !showEv;
-    $("table.res").classList.toggle("nosp", !showSp);
-    const rows = sorted(filteredRows(state.tab));
+    const cols = visibleColumns(state.tab);
+    $("table.res").classList.toggle("noev", !cols.evidence);
+    $(".evlegend").hidden = !cols.evidence;
+    $("table.res").classList.toggle("nosp", !cols.species);
+    setHtml(
+      msort,
+      mobileSortOptions(cols).map(
+        (o) => html`<option value="${sortOptionValue(o)}">${o.label}</option>`,
+      ),
+    );
+    msort.value = sortOptionValue(state.sort);
+    const rows = filteredRows(state.tab).sort((a, b) =>
+      compareRows(a, b, state.sort),
+    );
     $("#count").textContent =
       `${rows.length} ${rows.length === 1 ? "resource" : "resources"}`;
     $("#sh-done").textContent = "Show " + $("#count").textContent;
@@ -393,21 +341,18 @@ export function startDirectory(catalog: Catalog, document: Document) {
     );
   }
   function renderChips() {
-    const chips = [...state.filters.areas].map((a) => ({
-      label: catalog.area(a).name,
-      k: "area",
-      v: a,
-    }));
+    const chips = activeFilterChips(state.filters, facets);
     setHtml(
       $("#achips"),
       chips.map(
         (c) =>
-          html`<button type="button" class="achip" data-k="${c.k}" data-v="${c.v || ""}" aria-label="Remove filter ${c.label}">${c.label}<span aria-hidden="true">×</span></button>`,
+          html`<button type="button" class="achip" data-k="${c.key}" data-v="${c.value}" aria-label="Remove filter ${c.label}">${c.label}<span aria-hidden="true">×</span></button>`,
       ),
     );
-    const hasFilters = Object.values(state.filters).some(
-      (selected) => selected.size,
-    );
+    $("#facet-toggle").textContent = chips.length
+      ? `Filters (${chips.length})`
+      : "Filters";
+    const hasFilters = chips.length > 0;
     $("#sh-clear").hidden = !hasFilters;
     $("#clear").hidden = !state.query.text && !hasFilters;
   }
@@ -427,7 +372,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   }
   function render() {
     renderTabs();
-    for (const key of facetKeys) {
+    for (const key of FACET_KEYS) {
       const visible = state.tab.facets.includes(key);
       $("#fs-" + key).hidden = !visible;
       if (visible) renderOptions(key);
@@ -529,14 +474,14 @@ export function startDirectory(catalog: Catalog, document: Document) {
   function selectTab(tab: Tab) {
     if (state.tab !== tab) {
       state.tab = tab;
-      for (const key of facetKeys) {
+      for (const key of FACET_KEYS) {
         if (!tab.facets.includes(key)) state.filters[key].clear();
       }
       // Tabs where every row has evidence open sorted by it.
-      if (tab.rows.every((r) => r.evidence))
+      if (tab.rows.length > 0 && tab.rows.every((r) => r.evidence))
         state.sort = { key: "evidence", dir: "desc" };
-      else if (state.sort.key === "evidence")
-        state.sort = { key: "year", dir: "desc" };
+      else if (state.sort.key === "evidence") state.sort = DEFAULT_SORT;
+      else state.sort = sortForColumns(state.sort, visibleColumns(tab));
     }
     render();
     $("#tab-" + tab.id).focus();
@@ -563,30 +508,31 @@ export function startDirectory(catalog: Catalog, document: Document) {
   $("#facets").addEventListener("change", (e) => {
     const i = e.target;
     if (!(i instanceof window.HTMLInputElement)) return;
-    const key = facetKeys.find((key) => key === i.dataset.key);
-    if (!key) return;
+    const key = i.dataset.key;
+    if (!isFacetKey(key)) return;
     const set = state.filters[key];
     if (i.checked) set.add(i.value);
     else set.delete(i.value);
-    const id = i.id;
     render();
-    const again = document.getElementById(id);
-    if (again) again.focus();
+    [...$("#f-" + key).querySelectorAll<HTMLInputElement>("input")]
+      .find((input) => input.value === i.value)
+      ?.focus();
   });
   $("#achips").addEventListener("click", (e) => {
     const b = closest(e, ".achip");
     if (!b) return;
-    if (b.dataset.k === "area" && b.dataset.v !== undefined)
-      state.filters.areas.delete(b.dataset.v);
+    const key = b.dataset.k;
+    if (isFacetKey(key) && b.dataset.v !== undefined)
+      state.filters[key].delete(b.dataset.v);
     render();
-    const next = document.querySelector<HTMLElement>("#achips .achip");
-    (next || $("#count")).focus();
+    focusNext("#achips .achip");
   });
   $("#clear").addEventListener("click", () => {
     state.query = createQuery("");
     query.value = "";
     clearFacets();
     render();
+    $("#count").focus();
   });
   /* On narrow screens the sidebar becomes a bottom sheet (a modal <dialog>) opened by the Filters button, with the
      live result count on its Show button. The same #facets element moves between the sidebar and the sheet, so its
@@ -633,10 +579,17 @@ export function startDirectory(catalog: Catalog, document: Document) {
     state.sort =
       state.sort.key === k
         ? { key: k, dir: state.sort.dir === "asc" ? "desc" : "asc" }
-        : { key: k, dir: k === "year" ? "desc" : "asc" };
+        : { key: k, dir: defaultSortDir(k) };
     renderTable();
     save();
     element(th, "button", "button").focus();
+  });
+  msort.addEventListener("change", () => {
+    const next = mobileSortFor(msort.value);
+    if (!next) return;
+    state.sort = next;
+    renderTable();
+    save();
   });
   $("#rows").addEventListener("change", (e) => {
     const c = closest(e, "[data-pick]");
@@ -685,8 +638,8 @@ export function startDirectory(catalog: Catalog, document: Document) {
       const id = t.dataset.pickToggle,
         was = picked.has(id);
       togglePick(id);
-      openItem(id);
-      $("#d-body [data-pick-toggle]").focus();
+      t.textContent = compareButtonLabel(picked.has(id));
+      t.focus();
       announce(
         picked.has(id)
           ? "Added to comparison"
@@ -698,12 +651,15 @@ export function startDirectory(catalog: Catalog, document: Document) {
   });
   $("#picks").addEventListener("click", (e) => {
     const b = closest(e, "[data-unpick]");
-    if (b?.dataset.unpick) togglePick(b.dataset.unpick);
+    if (!b?.dataset.unpick) return;
+    togglePick(b.dataset.unpick);
+    focusNext("#picks [data-unpick]");
   });
   $("#tray-clear").addEventListener("click", () => {
     picked.clear();
     renderTable();
     renderTray();
+    $("#count").focus();
   });
   $("#tray-go").addEventListener("click", () => {
     lastFocus = $("#tray-go");
@@ -757,6 +713,7 @@ export function startDirectory(catalog: Catalog, document: Document) {
   const fromHash = () => {
     const id = location.hash.slice(1);
     if (id) openItem(id);
+    else if (!$("#drawer").hidden) closeDrawer();
   };
   window.addEventListener("hashchange", fromHash);
   render();

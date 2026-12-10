@@ -3,6 +3,7 @@ import { USE_STATUS } from "./evidence.ts";
 import { html, joinHtml, type Html, type HtmlValue } from "./html.ts";
 import {
   applicationBadges,
+  compareButtonLabel,
   evidenceChip,
   accessFor,
   displayTitle,
@@ -269,7 +270,7 @@ export function detailHtml(
   const rel = catalog.relatedTo(r);
   return html`<h2 id="d-title">${displayTitle(r)}</h2>${accessHtml(r, catalog)}${evidenceHtml(r, catalog.site)}
     <dl class="facts">${facts.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>
-    <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${picked ? "Remove from comparison" : "Add to comparison"}</button>
+    <button type="button" class="clear self-start" data-pick-toggle="${r.id}">${compareButtonLabel(picked)}</button>
     ${rel.linked.length ? html`<div class="related"><h3>Linked by the same paper</h3>${relList(rel.linked)}</div>` : ""}
     ${rel.same.length ? html`<div class="related"><h3>Other resources in this area</h3>${relList(rel.same)}</div>` : ""}`;
 }

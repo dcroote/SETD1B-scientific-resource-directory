@@ -163,3 +163,17 @@ export function createCatalog({ site, taxonomy, data }: Content) {
   };
 }
 export type Catalog = ReturnType<typeof createCatalog>;
+
+const speciesRank = new Map(SPECIES_ORDER.map((name, i) => [name, i]));
+export function compareSpecies(a: string, b: string): number {
+  const ai = speciesRank.get(a) ?? SPECIES_ORDER.length;
+  const bi = speciesRank.get(b) ?? SPECIES_ORDER.length;
+  return (
+    ai - bi ||
+    a.toLowerCase().localeCompare(b.toLowerCase()) ||
+    a.localeCompare(b)
+  );
+}
+export function sortSpecies(species: readonly string[]): string[] {
+  return [...species].sort(compareSpecies);
+}

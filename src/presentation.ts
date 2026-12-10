@@ -119,6 +119,9 @@ export function shortCitation({ au, year }: Publication): Html {
   return html`${au.split(" ", 1)[0] ?? au} ${year}`;
 }
 
+export const compareButtonLabel = (selected: boolean) =>
+  selected ? "Remove from comparison" : "Add to comparison";
+
 export function evidenceChip(e: Evidence): Html {
   return html`<span class="ev ev${e.score}"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span>${e.label}</span></span>`;
 }
