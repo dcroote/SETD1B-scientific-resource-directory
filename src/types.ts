@@ -216,6 +216,26 @@ export type Gap = Entry & {
   urlLabel?: string;
 };
 
+/** An institution on the map, with the records that come from it. */
+export interface Place {
+  id: string;
+  name: string;
+  /** City and country, as the map shows them. */
+  city: string;
+  /** Latitude and longitude in degrees. */
+  at: readonly [lat: number, lon: number];
+  /** Ids of the records based here: papers by where their authors work, and models,
+      reagents and patient resources by who holds or runs them. */
+  records: string[];
+}
+
+/** People at two mapped places who published together, with the directory's papers that show it. */
+export interface Collaboration {
+  between: readonly [placeId: string, placeId: string];
+  /** Ids of papers in the directory with authors at both places. */
+  papers: string[];
+}
+
 export interface DirectoryData {
   papers: Paper[];
   cellLines: CellLine[];
@@ -227,6 +247,9 @@ export interface DirectoryData {
   patients: PatientResource[];
   gaps: Gap[];
   citationStubs: RawPublication[];
+  /** Institutions for the map. A directory without them shows no map. */
+  places?: Place[];
+  collaborations?: Collaboration[];
   /** UTC time of the last change to entry data. */
   asOf: string;
 }

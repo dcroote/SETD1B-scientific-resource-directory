@@ -5,6 +5,7 @@ import { content } from "#content/index.ts";
 import { startDirectory } from "../src/app.ts";
 import { createCatalog, type Catalog } from "../src/catalog.ts";
 import { element } from "../src/dom.ts";
+import { startMap } from "../src/map.ts";
 import type { FacetKey } from "../src/facets.ts";
 import type { SortKey } from "../src/sorting.ts";
 import { STATE_KEY, THEME_KEY } from "../src/storage.ts";
@@ -97,6 +98,13 @@ function mountCatalog(
   const { document, window } = openDom(t, template, options);
   startDirectory(catalog, document);
   return { document, window, catalog };
+}
+
+/** The page template with only the map started, for tests of the map alone. */
+export function openMap(t: TestContext, catalog: Catalog) {
+  const { document, window } = openDom(t, template);
+  startMap(catalog, document);
+  return { document, window };
 }
 
 export async function openDirectory(t: TestContext, options: OpenOptions = {}) {

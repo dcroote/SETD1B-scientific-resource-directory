@@ -13,6 +13,7 @@ import { organisms } from "./organisms.ts";
 import { papers } from "./papers.ts";
 import { reagents } from "./reagents.ts";
 import { patients } from "./patients.ts";
+import { collaborations, places } from "./places.ts";
 import { tools } from "./tools.ts";
 
 // UTC time of the last change to entry data. The build copies it into the page's JSON-LD.
@@ -29,5 +30,7 @@ export const data: DirectoryData = {
   patients,
   gaps,
   citationStubs,
+  places,
+  collaborations,
   asOf,
 };

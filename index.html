@@ -119,6 +119,23 @@
             Data as of
             <time id="asof" datetime="{{asOfIso}}">{{asOfLabel}}</time>
           </p>
+          <figure class="atlas" id="atlas" aria-labelledby="atlas-h" hidden>
+            <figcaption class="atlas-cap">
+              <span class="eyebrow" id="atlas-h"
+                >Where the research happens</span
+              >
+              <span id="atlas-sum"></span>
+              <button type="button" class="atlas-reset" id="atlas-reset" hidden>
+                Show the whole world
+              </button>
+              <span class="atlas-key" aria-hidden="true"
+                ><span class="atlas-key-dot"></span>Institution, sized by
+                records<span class="atlas-key-arc"></span>Published
+                together</span
+              >
+            </figcaption>
+            <div class="atlas-stage" id="atlas-stage"></div>
+          </figure>
           <div class="searchbox">
             <svg
               width="18"

@@ -179,3 +179,44 @@ test("asOf is a date", () => {
     `asOf is not a date: ${catalog.asOf}`,
   );
 });
+
+test("map places have unique ids, real coordinates, and records in the directory", () => {
+  const seen = new Set<string>();
+  const found: string[] = [];
+  for (const place of catalog.places) {
+    const [lat, lon] = place.at;
+    if (seen.has(place.id) || !seen.add(place.id))
+      found.push(`${place.id}: duplicate id`);
+    if (!/^[a-z0-9-]+$/.test(place.id)) found.push(`${place.id}: unsafe id`);
+    if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180))
+      found.push(
+        `${place.id}: coordinates out of range ${place.at.join(", ")}`,
+      );
+    if (!place.records.length) found.push(`${place.id}: no records`);
+    if (new Set(place.records).size !== place.records.length)
+      found.push(`${place.id}: a record is listed twice`);
+    for (const id of place.records)
+      if (!catalog.byId.has(id))
+        found.push(`${place.id}: unknown record ${id}`);
+  }
+  problems("map place problems", found);
+});
+
+test("map collaborations join two different places through papers in the directory", () => {
+  const places = new Set(catalog.places.map((p) => p.id));
+  const pairs = new Set<string>();
+  const found: string[] = [];
+  for (const { between, papers } of catalog.collaborations) {
+    const [a, b] = between;
+    const key = [a, b].sort().join(" ");
+    if (a === b) found.push(`${a}: collaborates with itself`);
+    if (pairs.has(key) || !pairs.add(key)) found.push(`${key}: listed twice`);
+    for (const id of between)
+      if (!places.has(id)) found.push(`${key}: unknown place ${id}`);
+    if (!papers.length) found.push(`${key}: no papers`);
+    for (const id of papers)
+      if (catalog.byId.get(id)?.type !== "paper")
+        found.push(`${key}: ${id} is not a paper in the directory`);
+  }
+  problems("map collaboration problems", found);
+});

@@ -44,5 +44,13 @@ export const data: DirectoryData = {
   citationStubs: [
     {pmid:99000102, au:'Poe P', year:2023, jr:'Example Cancer J', authors:['Poe P']},
   ],
+  // Optional: institutions for the map above the search box, and pairs that published together.
+  places: [
+    {id:'example-university', name:'Example University', city:'Example City, Country', at:[48.85, 2.35], records:['p99000101', 'pt-example']},
+    {id:'roe-lab', name:'Example Institute, Roe lab', city:'Other City, Country', at:[40.71, -74.01], records:['p-example-doi', 'o-example']},
+  ],
+  collaborations: [
+    {between:['example-university', 'roe-lab'], papers:['p99000101']},
+  ],
   asOf,
 };

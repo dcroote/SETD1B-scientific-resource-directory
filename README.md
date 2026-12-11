@@ -35,6 +35,7 @@ EXMPL1, so code that assumes SETD1B content fails there.
 | `content/config.ts`                                       | Gene, title, organization, condition, scope note and brand palette    |
 | `content/taxonomy.ts`                                     | Research areas, paper groups and reagent classes                      |
 | `content/data/`                                           | The curated entries, one file per kind of record, and `asOf`          |
+| `content/data/places.ts`                                  | Institutions and collaborations for the map above the search box      |
 | `content/logo.svg`, `favicon.svg`                         | Header logo and browser-tab icon                                      |
 | `examples/content/`                                       | A second, minimal directory: a starting point and a CI check          |
 | `index.html`                                              | Page template; the build fills its `{{placeholders}}` from `content`  |
@@ -47,6 +48,7 @@ EXMPL1, so code that assumes SETD1B content fails there.
 | `src/search.ts`, `src/presentation.ts`                    | Search indexing, highlighting and shared display labels               |
 | `src/evidence.ts`                                         | Evidence scores and application-level findings used across views      |
 | `src/details.ts`, `src/comparison.ts`                     | Resource detail and comparison views                                  |
+| `src/map.ts`, `src/world.ts`                              | Map of institutions and collaborations; projected world land outline  |
 | `src/theme.ts`, `src/main.ts`                             | Browser entry points for the initial theme and directory              |
 | `src/storage.ts`                                          | Browser storage keys and safe accessors for the theme and sort        |
 | `src/styles.css`                                          | Layout and component styles, including light and dark themes          |
@@ -103,6 +105,12 @@ papers and the evidence the page shows. `llms.txt` is a short Markdown summary
 with one line per record. Both come from the same catalog and evidence code as
 the page, so rules about what a record means belong in `src/`, not in
 `scripts/agent-files.ts`. `pnpm serve` serves both from current source.
+
+The map above the search box shows the institutions in `places`, with arcs between
+two places whose authors published a paper together (`collaborations`). Place only records
+that clearly come from one institution: papers by their authors' institution, models and
+reagents by the lab that holds them, and patient resources by the clinic or lab that runs
+them. A directory without `places` shows no map.
 
 Prettier skips `content/data/` and `examples/content/data/` to keep each curated record
 on one line. TypeScript, ESLint and the data checks still cover them.

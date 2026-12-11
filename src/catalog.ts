@@ -220,6 +220,8 @@ export function createCatalog({ site, taxonomy, data }: Content) {
     site,
     taxonomy,
     asOf: data.asOf,
+    places: data.places ?? [],
+    collaborations: data.collaborations ?? [],
     all,
     byId,
     citation,
