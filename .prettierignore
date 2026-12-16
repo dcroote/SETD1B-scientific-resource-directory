@@ -4,6 +4,6 @@ dist-example/
 node_modules/
 pnpm-lock.yaml
 # One record per line keeps each curation change to a one-line diff;
-# Prettier would spread every record over many lines. ESLint still checks them.
+# Prettier would spread every record over many lines. Oxlint still checks them.
 content/data/
 examples/content/data/
