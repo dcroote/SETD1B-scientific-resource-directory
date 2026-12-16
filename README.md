@@ -61,8 +61,8 @@ EXMPL1, so code that assumes SETD1B content fails there.
 
 ## Working on it
 
-Use Node `^22.22.2 || ^24.15.0 || >=26.0.0`. pnpm checks this range during
-installation. With nvm, `nvm install` installs the latest Node 22 release.
+Use Node `^24.15.0 || >=26.0.0`. pnpm checks this range during
+installation. With nvm, `nvm install` installs the latest Node 24 release.
 If you use Corepack, `corepack enable` activates the pnpm version pinned in
 `package.json`.
 
@@ -76,7 +76,7 @@ You can also run each check on its own.
 
 ```sh
 pnpm format         # Prettier, write
-pnpm lint           # ESLint (TypeScript), Stylelint (CSS), html-validate (HTML)
+pnpm lint           # Oxlint (TypeScript), Stylelint (CSS), html-validate (HTML)
 pnpm typecheck      # strict TypeScript checks for the site, scripts and tests
 pnpm test           # run all tests, also available directly with node --test
 pnpm check:data     # data checks alone
@@ -105,7 +105,7 @@ the page, so rules about what a record means belong in `src/`, not in
 `scripts/agent-files.ts`. `pnpm serve` serves both from current source.
 
 Prettier skips `content/data/` and `examples/content/data/` to keep each curated record
-on one line. TypeScript, ESLint and the data checks still cover them.
+on one line. TypeScript, Oxlint and the data checks still cover them.
 
 When entry data changes, set `asOf` in `content/data/index.ts` to the time of
 the change (UTC).
