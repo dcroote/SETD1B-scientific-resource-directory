@@ -16,7 +16,7 @@ import { patients } from "./patients.ts";
 import { tools } from "./tools.ts";
 
 // UTC time of the last change to entry data. The build copies it into the page's JSON-LD.
-const asOf = "2026-12-07T22:46Z";
+const asOf = "2026-12-16T16:19Z";
 
 export const data: DirectoryData = {
   papers,
