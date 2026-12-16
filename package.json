@@ -24,7 +24,7 @@
     "lint": "pnpm run lint:ts && pnpm run lint:css && pnpm run lint:html",
     "lint:css": "stylelint \"src/**/*.css\"",
     "lint:html": "html-validate index.html",
-    "lint:ts": "oxlint --type-aware --deny-warnings",
+    "lint:ts": "oxlint --type-aware --type-check --deny-warnings",
     "serve": "node scripts/serve.ts",
     "serve:example": "node --conditions=example scripts/serve.ts",
     "test": "node --test \"scripts/**/*.test.ts\"",
